@@ -32,7 +32,7 @@ interface RateCard {
   styleUrl: "./rate-management.css",
 })
 export class RateManagement implements OnInit {
-  activeTab = signal<"rates" | "slabs">("rates");
+  activeTab = signal<"rates" | "slabs" | "rules">("rates");
   private rateService = inject(RateService);
   
   rateCards = signal<RateCard[]>([]);
@@ -148,6 +148,19 @@ export class RateManagement implements OnInit {
         this.showNotification('Failed to update rate card status');
       }
     });
+  }
+
+  /** Lower bound of a slab: the highest "up to" weight below it (0 for the first). */
+  slabFrom(card: RateCard, slab: WeightSlab): number {
+    const lower = card.weightSlabs
+      .map((s) => s.upToKg)
+      .filter((kg) => kg < slab.upToKg);
+    return lower.length ? Math.max(...lower) : 0;
+  }
+
+  /** Charge for a parcel at the slab's top weight (base + rate × weight), before fuel/COD/markup. */
+  slabMaxCharge(slab: WeightSlab): number {
+    return (Number(slab.baseRate) || 0) + (Number(slab.ratePerKg) || 0) * (Number(slab.upToKg) || 0);
   }
 
   // Slab actions

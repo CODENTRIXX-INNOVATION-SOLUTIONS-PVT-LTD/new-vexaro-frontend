@@ -149,4 +149,26 @@ export class ReportsService {
   getRegionalDistribution(): Observable<any> {
     return this.http.get<any>(`${this.baseUrl}/reports/distributors/regional-distribution`);
   }
+
+  // Profit & Margin Report
+  getProfitReport(params: Record<string, string | number>): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/reports/profit`, { params: this.definedParams(params) });
+  }
+
+  getProfitShipments(params: Record<string, string | number>): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/reports/profit/shipments`, { params: this.definedParams(params) });
+  }
+
+  getProfitFilters(): Observable<any> {
+    return this.http.get<any>(`${this.baseUrl}/reports/profit/filters`);
+  }
+
+  exportProfitCsv(params: Record<string, string | number>): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/reports/profit/export`, { params: this.definedParams(params), responseType: 'blob' });
+  }
+
+  /** Drops empty filters, which the API would reject. */
+  private definedParams(params: Record<string, string | number>): HttpParams {
+    return new HttpParams({ fromObject: Object.fromEntries(Object.entries(params).filter(([, value]) => value !== '')) });
+  }
 }

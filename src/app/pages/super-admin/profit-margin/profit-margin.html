@@ -1,0 +1,234 @@
+<div class="page">
+  <header class="page-header">
+    <div>
+      <h1>Profit &amp; Margin</h1>
+      <p>Booking profit on shipments. Cancelled and return shipments are not counted.</p>
+    </div>
+    <button type="button" class="btn-primary" (click)="exportCsv()" [disabled]="exporting || shipmentsLoading || total === 0">
+      {{ exporting ? 'Exporting…' : 'Export CSV' }}
+    </button>
+  </header>
+
+  @if (exportError) {
+    <p class="alert alert-error" role="alert">{{ exportError }}</p>
+  }
+
+  <section class="filters" aria-label="Filters">
+    <label>
+      <span>Period</span>
+      <select [(ngModel)]="period" (ngModelChange)="applyPeriod()">
+        @for (option of periods; track option.value) {
+          <option [value]="option.value">{{ option.label }}</option>
+        }
+      </select>
+    </label>
+    @if (period === 'custom') {
+      <label>
+        <span>From</span>
+        <input type="date" [(ngModel)]="dateFrom" (change)="applyFilters()" />
+      </label>
+      <label>
+        <span>To</span>
+        <input type="date" [(ngModel)]="dateTo" (change)="applyFilters()" />
+      </label>
+    }
+    <label>
+      <span>Distributor</span>
+      <select [(ngModel)]="distributorId" (ngModelChange)="applyFilters()">
+        <option value="">All distributors</option>
+        <option value="direct">Direct (no distributor)</option>
+        @for (option of distributors; track option.id) {
+          <option [value]="option.id">{{ option.name }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      <span>Merchant</span>
+      <select [(ngModel)]="merchantId" (ngModelChange)="applyFilters()">
+        <option value="">All merchants</option>
+        @for (option of merchants; track option.id) {
+          <option [value]="option.id">{{ option.name }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      <span>Courier</span>
+      <select [(ngModel)]="carrier" (ngModelChange)="applyFilters()">
+        <option value="">All couriers</option>
+        @for (option of carriers; track option) {
+          <option [value]="option">{{ option }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      <span>Service type</span>
+      <select [(ngModel)]="serviceType" (ngModelChange)="applyFilters()">
+        <option value="">All services</option>
+        @for (option of services; track option.value) {
+          <option [value]="option.value">{{ option.label }}</option>
+        }
+      </select>
+    </label>
+    @if (hasFilters) {
+      <button type="button" class="btn-link" (click)="clearFilters()">Clear filters</button>
+    }
+  </section>
+
+  @if (rangeError) {
+    <p class="alert alert-error" role="alert">{{ rangeError }}</p>
+  }
+  @if (reportError) {
+    <p class="alert alert-error" role="alert">
+      {{ reportError }}
+      <button type="button" class="btn-link" (click)="loadReport()">Retry</button>
+    </p>
+  }
+  @if (!reportLoading && report && report.summary.missingCostCount > 0) {
+    <p class="alert alert-warning">
+      Courier cost is missing on {{ report.summary.missingCostCount }} of {{ report.summary.shipments }} shipments, so
+      profit may be overstated.
+    </p>
+  }
+
+  <dl class="stats" [class.is-loading]="reportLoading">
+    @for (stat of stats; track stat.label) {
+      <div class="stat" [class.highlight]="stat.highlight">
+        <dt>{{ stat.label }}</dt>
+        <dd>{{ stat.value }}</dd>
+      </div>
+    }
+  </dl>
+  <p class="note">
+    Vexaro margin = Vexaro profit ÷ amount merchants paid. RTO and weight dispute charges are wallet charges made in this
+    period and are not included in profit.
+  </p>
+
+  <section class="card">
+    <h2>Profit over time</h2>
+    <div class="chart" [class.is-loading]="reportLoading">
+      <canvas #trendCanvas role="img" aria-label="Vexaro and distributor profit over the selected period"></canvas>
+      @if (!reportLoading && report && report.summary.shipments === 0) {
+        <p class="chart-empty">No shipments in this period.</p>
+      }
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <h2>Profit by {{ activeTab.label.toLowerCase() }}</h2>
+        <p class="muted">{{ activeTab.note }}</p>
+      </div>
+      <div class="tabs" role="group" aria-label="Break down profit by">
+        @for (tab of breakdownTabs; track tab.key) {
+          <button
+            type="button"
+            [class.active]="tab.key === activeBreakdown"
+            [attr.aria-pressed]="tab.key === activeBreakdown"
+            (click)="activeBreakdown = tab.key"
+          >
+            {{ tab.label }}
+          </button>
+        }
+      </div>
+    </div>
+    <div class="table-wrap" [class.is-loading]="reportLoading">
+      <table>
+        <thead>
+          <tr>
+            <th>{{ activeTab.label }}</th>
+            <th class="num">Shipments</th>
+            <th class="num">Merchants paid</th>
+            <th class="num">Courier cost</th>
+            <th class="num">Vexaro profit</th>
+            <th class="num">Distributor profit</th>
+            <th class="num">Vexaro margin</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of breakdownRows; track $index) {
+            <tr>
+              <td>{{ serviceLabel(row.name) }}</td>
+              <td class="num">{{ row.shipments.toLocaleString('en-IN') }}</td>
+              <td class="num">{{ money(row.revenue) }}</td>
+              <td class="num">{{ money(row.carrierCost) }}</td>
+              <td class="num strong" [class.loss]="row.vexaroProfit < 0">{{ money(row.vexaroProfit) }}</td>
+              <td class="num">{{ money(row.distributorProfit) }}</td>
+              <td class="num">{{ row.marginPercent }}%</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7" class="empty">{{ reportLoading ? 'Loading…' : 'No data for these filters.' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Shipments</h2>
+      <form class="search" (ngSubmit)="loadShipments(1)">
+        <input type="search" name="search" [(ngModel)]="search" maxlength="50" placeholder="Search AWB" aria-label="Search AWB" />
+        <button type="submit" class="btn-primary">Search</button>
+      </form>
+    </div>
+    @if (shipmentsError) {
+      <p class="alert alert-error" role="alert">
+        {{ shipmentsError }}
+        <button type="button" class="btn-link" (click)="loadShipments(page)">Retry</button>
+      </p>
+    }
+    <div class="table-wrap" [class.is-loading]="shipmentsLoading">
+      <table>
+        <thead>
+          <tr>
+            <th>AWB</th>
+            <th>Merchant</th>
+            <th>Courier</th>
+            <th>Status</th>
+            <th class="num">Courier cost</th>
+            <th class="num">Merchant paid</th>
+            <th class="num">Vexaro profit</th>
+            <th class="num">Distributor profit</th>
+            <th class="num">Vexaro margin</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (shipment of shipments; track shipment.id) {
+            <tr>
+              <td>
+                <span class="strong nowrap">{{ shipment.awb }}</span>
+                <span class="sub">{{ shipment.createdAt | date: 'd MMM y' }}</span>
+              </td>
+              <td>
+                {{ shipment.merchant }}
+                <span class="sub">{{ shipment.distributor || 'Direct' }}</span>
+              </td>
+              <td>{{ shipment.carrier || '—' }}</td>
+              <td class="nowrap">{{ statusLabel(shipment.status) }}</td>
+              <td class="num">{{ money(shipment.carrierCost) }}</td>
+              <td class="num">{{ money(shipment.merchantCost) }}</td>
+              <td class="num strong" [class.loss]="shipment.vexaroProfit < 0">{{ money(shipment.vexaroProfit) }}</td>
+              <td class="num">{{ money(shipment.distributorProfit) }}</td>
+              <td class="num">{{ shipment.marginPercent }}%</td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="9" class="empty">{{ shipmentsLoading ? 'Loading…' : 'No shipments found.' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <app-pagination
+      [page]="page"
+      [limit]="limit"
+      [total]="total"
+      [disabled]="shipmentsLoading"
+      itemLabel="shipments"
+      (pageChange)="loadShipments($event)"
+    />
+  </section>
+</div>

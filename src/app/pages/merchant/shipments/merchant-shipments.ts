@@ -624,6 +624,7 @@ export class MerchantShipments implements OnInit {
         pincode:     this.receiverPincode,
       },
       carrierId:        selected.id || undefined,
+      expectedCost:     selected.rate || undefined,
       isCOD:            this.isCOD,
       paymentMethod:    this.isCOD ? 'COD' : 'PREPAID',
       codAmount:        this.isCOD ? this.codAmount : 0,
@@ -828,6 +829,12 @@ export class MerchantShipments implements OnInit {
         },
       });
     }
+  }
+
+  downloadLabel(shipment: any): void {
+    if (!shipment?.labelUrl) return;
+    // Label is hosted by the courier (cross-origin), so open it in a new tab
+    window.open(shipment.labelUrl, '_blank', 'noopener,noreferrer');
   }
 
   downloadCustomerBill(shipment: any): void {

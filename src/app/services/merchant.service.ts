@@ -36,6 +36,9 @@ export interface MerchantWarehouse {
   gstNo: string | null;
   isActive: boolean;
   velocityWarehouseId: string | null;
+  velocitySyncedAt?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 // Backend meta uses 'limit' and 'pages' (not pageSize / totalPages)
@@ -130,6 +133,20 @@ export class MerchantService {
     payload: { addressLine: string; city: string; state: string; pincode: string; country?: string },
   ): Observable<any> {
     return this.http.post<any>(`${this.baseUrl}/users/warehouses/${id}/address-change-request`, payload);
+  }
+
+  /** GET /users/:merchantId/warehouses — Super Admin only */
+  adminListMerchantWarehouses(merchantId: string): Observable<MerchantWarehousesResponse> {
+    return this.http.get<MerchantWarehousesResponse>(`${this.baseUrl}/users/${merchantId}/warehouses`);
+  }
+
+  /** PATCH /users/:merchantId/warehouses/:warehouseId — Super Admin only */
+  adminUpdateMerchantWarehouseAddress(
+    merchantId: string,
+    warehouseId: string,
+    payload: { addressLine: string; city: string; state: string; pincode: string; country?: string },
+  ): Observable<any> {
+    return this.http.patch<any>(`${this.baseUrl}/users/${merchantId}/warehouses/${warehouseId}`, payload);
   }
 
   listWarehouseAddressChangeRequests(params: WarehouseChangeRequestQuery = {}): Observable<any> {

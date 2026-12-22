@@ -11,7 +11,7 @@
   <header class="page-header">
     <div class="header-info">
       <h1>Rate & Pricing Configuration</h1>
-      <p>Configure courier pricing matrix, base rate slabs, and global logistics surcharges.</p>
+      <p>Configure the markup on Velocity rates, and the fallback rate card used by bulk upload.</p>
     </div>
   </header>
 
@@ -24,6 +24,10 @@
     <button [class.active]="activeTab() === 'slabs'" (click)="activeTab.set('slabs')">
       <span class="material-icons">line_weight</span>
       Weight Slabs
+    </button>
+    <button [class.active]="activeTab() === 'rules'" (click)="activeTab.set('rules')">
+      <span class="material-icons">rule</span>
+      Pricing Rules
     </button>
   </div>
 
@@ -45,10 +49,10 @@
                 <tr>
                   <th>Rate Card Name</th>
                   <th>Service Type</th>
-                  <th>COD Charge</th>
-                  <th>COD %</th>
-                  <th>Fuel Surcharge</th>
-                  <th>Markup %</th>
+                  <th>COD Charge <span class="col-hint" title="Used only by bulk upload and bookings without a Velocity rate">Bulk only</span></th>
+                  <th>COD % <span class="col-hint" title="Used only by bulk upload and bookings without a Velocity rate">Bulk only</span></th>
+                  <th>Fuel Surcharge <span class="col-hint" title="Used only by bulk upload and bookings without a Velocity rate">Bulk only</span></th>
+                  <th>Markup % <span class="col-hint all" title="Applied to every booking">All bookings</span></th>
                   <th>Status</th>
                   <th>Actions</th>
                 </tr>
@@ -156,88 +160,174 @@
   <!-- TAB CONTENT: SLABS -->
   @if (activeTab() === 'slabs') {
     <div class="tab-content-panel animated-fade">
+      <p class="slab-note">
+        <span class="material-icons">info</span>
+        Weight slabs are used only for bulk upload and bookings without a Velocity rate. Single bookings use Velocity's live price.
+      </p>
+      @if (isLoading()) {
+        <div class="loading-state">Loading weight slabs...</div>
+      }
       @for (card of rateCards(); track card._id) {
         <div class="card rate-card-slabs">
-          <div class="card-header">
-            <h3>{{ card.name }}</h3>
-            <span class="badge info">{{ card.serviceType }}</span>
+          <div class="slab-card-header">
+            <div class="slab-card-title">
+              <span class="avatar-md">{{ card.name[0] }}</span>
+              <div>
+                <h3>{{ card.name }}</h3>
+                @if (card.description) {
+                  <span class="subtext">{{ card.description }}</span>
+                }
+              </div>
+            </div>
+            <div class="slab-card-meta">
+              <span class="slab-count">{{ card.weightSlabs.length }} {{ card.weightSlabs.length === 1 ? 'slab' : 'slabs' }}</span>
+              <span class="service-type-badge">{{ card.serviceType }}</span>
+              <span class="status-dot" [class.active]="card.isActive">{{ card.isActive ? 'Active' : 'Disabled' }}</span>
+            </div>
           </div>
-          
-          <div class="slabs-list">
+
+          <div class="slab-table">
+            <div class="slab-table-head">
+              <span>Weight Range</span>
+              <span>Rate per kg</span>
+              <span>Base Rate</span>
+              <span>Max charge in slab</span>
+              <span class="col-actions">Actions</span>
+            </div>
+
             @for (slab of card.weightSlabs; track $index; let slabIndex = $index) {
-              <div class="slab-row">
-                @if (editingRateCardId() === card._id && editingSlabIndex() === slabIndex) {
-                  <div class="slab-edit-form">
-                    <div class="form-group-inline">
-                      <label>Up to (kg):</label>
-                      <input type="number" [(ngModel)]="editSlab().upToKg" step="0.1" class="form-control-sm" />
-                    </div>
-                    <div class="form-group-inline">
-                      <label>Rate per kg (₹):</label>
-                      <input type="number" [(ngModel)]="editSlab().ratePerKg" step="0.1" class="form-control-sm" />
-                    </div>
-                    <div class="form-group-inline">
-                      <label>Base Rate (₹):</label>
-                      <input type="number" [(ngModel)]="editSlab().baseRate" step="0.1" class="form-control-sm" />
-                    </div>
-                    <div class="btn-group">
-                      <button class="icon-btn success" (click)="saveSlab()" title="Save">
-                        <span class="material-icons">check</span>
-                      </button>
-                      <button class="icon-btn danger" (click)="cancelEditSlab()" title="Cancel">
-                        <span class="material-icons">close</span>
-                      </button>
-                    </div>
+              @if (editingRateCardId() === card._id && editingSlabIndex() === slabIndex) {
+                <div class="slab-edit-row">
+                  <div class="slab-field">
+                    <label>Up to (kg)</label>
+                    <input type="number" [(ngModel)]="editSlab().upToKg" step="0.1" min="0" class="form-control-sm" />
                   </div>
-                } @else {
-                  <div class="slab-display">
-                    <span class="slab-range">Up to {{ slab.upToKg }} kg</span>
-                    <span class="slab-rate">₹{{ slab.ratePerKg }}/kg</span>
-                    <span class="slab-base">Base: ₹{{ slab.baseRate }}</span>
-                    <button class="icon-btn" (click)="startEditSlab(card._id, slabIndex)" title="Edit slab">
+                  <div class="slab-field">
+                    <label>Rate per kg (₹)</label>
+                    <input type="number" [(ngModel)]="editSlab().ratePerKg" step="0.1" min="0" class="form-control-sm" />
+                  </div>
+                  <div class="slab-field">
+                    <label>Base Rate (₹)</label>
+                    <input type="number" [(ngModel)]="editSlab().baseRate" step="0.1" min="0" class="form-control-sm" />
+                  </div>
+                  <div class="slab-edit-actions">
+                    <button class="slab-btn ghost" (click)="cancelEditSlab()">Cancel</button>
+                    <button class="slab-btn primary" (click)="saveSlab()">
+                      <span class="material-icons">check</span>
+                      Save
+                    </button>
+                  </div>
+                </div>
+              } @else {
+                <div class="slab-table-row">
+                  <span class="slab-range-cell">
+                    <span class="material-icons">scale</span>
+                    {{ slabFrom(card, slab) }} – {{ slab.upToKg }} kg
+                  </span>
+                  <span class="slab-value"><small>₹</small>{{ slab.ratePerKg }}<small>/kg</small></span>
+                  <span class="slab-value"><small>₹</small>{{ slab.baseRate }}</span>
+                  <span class="slab-value muted"><small>₹</small>{{ slabMaxCharge(slab) | number:'1.0-2' }}</span>
+                  <span class="col-actions">
+                    <button class="slab-icon-btn edit" (click)="startEditSlab(card._id, slabIndex)" title="Edit slab" aria-label="Edit slab">
                       <span class="material-icons">edit</span>
                     </button>
                     @if (card.weightSlabs.length > 1) {
-                      <button class="icon-btn danger" (click)="removeSlab(card._id, slabIndex)" title="Remove slab">
-                        <span class="material-icons">delete</span>
+                      <button class="slab-icon-btn delete" (click)="removeSlab(card._id, slabIndex)" title="Remove slab" aria-label="Remove slab">
+                        <span class="material-icons">delete_outline</span>
                       </button>
                     }
-                  </div>
-                }
-              </div>
+                  </span>
+                </div>
+              }
             }
+          </div>
+
+          <div class="slab-card-footer">
             @if (editingRateCardId() === card._id && editingSlabIndex() === -1) {
-              <div class="slab-edit-form add-slab-form">
-                <div class="form-group-inline">
-                  <label>Up to (kg):</label>
-                  <input type="number" [(ngModel)]="editSlab().upToKg" step="0.1" class="form-control-sm" />
+              <div class="slab-edit-row add-slab-form">
+                <div class="slab-field">
+                  <label>Up to (kg)</label>
+                  <input type="number" [(ngModel)]="editSlab().upToKg" step="0.1" min="0" class="form-control-sm" />
                 </div>
-                <div class="form-group-inline">
-                  <label>Rate per kg (₹):</label>
-                  <input type="number" [(ngModel)]="editSlab().ratePerKg" step="0.1" class="form-control-sm" />
+                <div class="slab-field">
+                  <label>Rate per kg (₹)</label>
+                  <input type="number" [(ngModel)]="editSlab().ratePerKg" step="0.1" min="0" class="form-control-sm" />
                 </div>
-                <div class="form-group-inline">
-                  <label>Base Rate (₹):</label>
-                  <input type="number" [(ngModel)]="editSlab().baseRate" step="0.1" class="form-control-sm" />
+                <div class="slab-field">
+                  <label>Base Rate (₹)</label>
+                  <input type="number" [(ngModel)]="editSlab().baseRate" step="0.1" min="0" class="form-control-sm" />
                 </div>
-                <div class="btn-group">
-                  <button class="icon-btn success" (click)="saveNewSlab(card._id)" title="Save">
-                    <span class="material-icons">check</span>
-                  </button>
-                  <button class="icon-btn danger" (click)="cancelAddSlab()" title="Cancel">
-                    <span class="material-icons">close</span>
+                <div class="slab-edit-actions">
+                  <button class="slab-btn ghost" (click)="cancelAddSlab()">Cancel</button>
+                  <button class="slab-btn primary" (click)="saveNewSlab(card._id)">
+                    <span class="material-icons">add</span>
+                    Add Slab
                   </button>
                 </div>
               </div>
             } @else {
-              <button class="secondary-btn-sm add-slab-btn" (click)="showAddSlabForm(card._id)">
-                <span class="material-icons">add</span>
+              <button class="add-slab-btn" (click)="showAddSlabForm(card._id)">
+                <span class="material-icons">add_circle_outline</span>
                 Add Weight Slab
               </button>
             }
           </div>
         </div>
       }
+    </div>
+  }
+  <!-- TAB CONTENT: PRICING RULES -->
+  @if (activeTab() === 'rules') {
+    <div class="tab-content-panel animated-fade">
+      <div class="card">
+        <div class="card-header">
+          <h3>How these settings are used in pricing</h3>
+          <span class="badge info">Read-only guide</span>
+        </div>
+        <div class="rules-body">
+          <div class="rules-grid">
+            <div class="rule-block">
+              <h4><span class="rule-tag live">Velocity live rate</span> Single bookings (Create Shipment)</h4>
+              <ul>
+                <li>The courier price is Velocity's live total for the chosen courier. It already includes Velocity's own COD and fuel charges.</li>
+                <li>Only <strong>Markup %</strong> is applied on top of it.</li>
+                <li><strong>COD Charge, COD %, Fuel Surcharge and Weight Slabs are ignored</strong> for these bookings.</li>
+              </ul>
+            </div>
+
+            <div class="rule-block">
+              <h4><span class="rule-tag internal">Internal formula</span> Bulk upload, and bookings without a Velocity rate</h4>
+              <ol>
+                <li><strong>Billing weight</strong> = the higher of declared weight and volumetric weight (L × B × H in cm ÷ 5000).</li>
+                <li><strong>Slab</strong> = the first slab whose "Up to (kg)" is ≥ billing weight. Heavier parcels use the last (highest) slab.</li>
+                <li><strong>Base charge</strong> = slab Base Rate + (slab Rate per kg × billing weight).</li>
+                <li><strong>Fuel charge</strong> = base charge × Fuel Surcharge %.</li>
+                <li><strong>COD charge</strong> (COD shipments only) = COD Charge (₹) + (COD amount × COD %).</li>
+                <li><strong>Carrier cost</strong> = base charge + fuel charge + COD charge. Markup % is then applied.</li>
+              </ol>
+            </div>
+          </div>
+
+          <div class="rule-block">
+            <h4>Markup % (applies to every booking)</h4>
+            <ul>
+              <li><strong>Direct merchant:</strong> merchant price = carrier cost × (1 + Markup %).</li>
+              <li><strong>Distributor's merchant:</strong> distributor price = carrier cost × (1 + Markup %). Merchant price = distributor price + distributor's margin % + distributor's flat margin (set by the distributor).</li>
+              <li>If Markup % is empty, 25% is used.</li>
+            </ul>
+          </div>
+
+          <div class="rule-block rule-warn">
+            <h4><span class="material-icons">warning_amber</span> Keep in mind</h4>
+            <ul>
+              <li>The rate card used is the <strong>active</strong> card for the shipment's service type (Standard by default). If more than one active card has the same service type, any one of them may be picked, so keep only one active per type.</li>
+              <li><strong>Disabling a rate card blocks all bookings</strong> of that service type, including Velocity-priced ones, because Markup % is read from it.</li>
+              <li>Keep slabs and COD/fuel values close to Velocity's real charges. Velocity always bills the real amount, so a low internal formula makes bulk shipments lose money.</li>
+              <li>Changes apply to new bookings only. Already booked shipments keep their price.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
     </div>
   }
 </div>

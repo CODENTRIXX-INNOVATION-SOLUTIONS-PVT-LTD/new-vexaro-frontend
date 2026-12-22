@@ -20,7 +20,6 @@ interface RateCardView {
   codCharge: number;
   codPercent: number;
   fuelSurcharge: number;
-  superAdminMarkupPercent: number;
   isActive: boolean;
   // Distributor's own margin on this card (from MarginConfig)
   marginPercent: number;
@@ -97,7 +96,6 @@ export class RateCards implements OnInit {
               codCharge:               c.codCharge       ?? 0,
               codPercent:              c.codPercent       ?? 0,
               fuelSurcharge:           c.fuelSurcharge    ?? 0,
-              superAdminMarkupPercent: c.superAdminMarkupPercent ?? 0,
               isActive:                c.isActive ?? true,
               marginPercent:           margin?.marginPercent ?? 0,
               flatMargin:              margin?.flatMargin    ?? 0,

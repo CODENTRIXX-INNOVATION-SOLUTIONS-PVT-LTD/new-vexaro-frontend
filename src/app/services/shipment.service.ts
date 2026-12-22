@@ -9,7 +9,6 @@ export interface ShipmentListItem {
   carrier: string | null;
   status: string;
   merchantCost: number;
-  distributorCost: number;
   weight: number;
   isCOD: boolean;
   codAmount: number;
