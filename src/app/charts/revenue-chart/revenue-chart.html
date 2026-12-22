@@ -2,10 +2,14 @@
 
     <div class="card-header">
         <h2>Revenue Overview</h2>
+        <p>Amount merchants paid, last 30 days. Cancelled and return shipments are not counted.</p>
     </div>
 
     <div class="chart-wrapper">
-        <canvas id="revenueChart"></canvas>
+        <canvas id="revenueChart" role="img" aria-label="Revenue per day for the last 30 days"></canvas>
+        @if (message()) {
+        <p class="chart-message">{{ message() }}</p>
+        }
     </div>
 
 </div>

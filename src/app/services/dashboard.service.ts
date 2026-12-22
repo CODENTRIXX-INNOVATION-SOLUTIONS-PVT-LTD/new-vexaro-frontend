@@ -21,9 +21,15 @@ export interface ChartData {
   }[];
 }
 
-export interface PieChartData {
-  labels: string[];
-  data: number[];
+export interface DailyRevenue {
+  /** YYYY-MM-DD */
+  date: string;
+  revenue: number;
+}
+
+export interface CourierCount {
+  courier: string;
+  count: number;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -75,12 +81,15 @@ export class DashboardService {
 
   /**
    * Get shipment chart data from reports API
-   * GET /reports/shipments → returns dailyVolume, byStatus, byService, and dailyStatusTrends
+   * GET /reports/shipments → returns dailyVolume, byStatus, byCourier, and dailyStatusTrends
    */
-  getShipmentChartData(): Observable<{ lineChart: ChartData; pieChart: PieChartData }> {
+  getShipmentChartData(): Observable<{ lineChart: ChartData; topCouriers: CourierCount[] }> {
     return this.http.get<any>(`${this.baseUrl}/reports/shipments`).pipe(
       map((response) => {
         const data = response?.data || {};
+
+        // Already sorted busiest first by the API
+        const topCouriers: CourierCount[] = (data.byCourier ?? []).slice(0, 5);
 
         // Status color mapping
         const statusColors: { [key: string]: string } = {
@@ -130,13 +139,7 @@ export class DashboardService {
             }))
           };
           
-          const byService = Array.isArray(data.byService) ? data.byService : [];
-          const pieChart: PieChartData = {
-            labels: byService.map((item: any) => item._id || 'Unknown'),
-            data: byService.map((item: any) => item.count)
-          };
-
-          return { lineChart, pieChart };
+          return { lineChart, topCouriers };
         }
 
         // Build datasets for each status
@@ -169,45 +172,20 @@ export class DashboardService {
           datasets
         };
 
-        // Process byService for pie chart (courier distribution)
-        const byService = Array.isArray(data.byService) ? data.byService : [];
-        const pieChart: PieChartData = {
-          labels: byService.map((item: any) => item._id || 'Unknown'),
-          data: byService.map((item: any) => item.count)
-        };
-
-        return { lineChart, pieChart };
+        return { lineChart, topCouriers };
       })
     );
   }
 
   /**
-   * Get revenue chart data from reports API
-   * GET /reports/revenue → returns revenue data over time
+   * Amount merchants paid per day for the last 30 days, as on the Profit & Margin page.
+   * Cancelled and return shipments are not counted.
    */
-  getRevenueChartData(): Observable<ChartData> {
-    return this.http.get<any>(`${this.baseUrl}/reports/revenue`).pipe(
-      map((response) => {
-        const data = response?.data || {};
-        const revenueData = Array.isArray(data.dailyRevenue) ? data.dailyRevenue : [];
-
-        const labels = revenueData.map((item: any) => {
-          const d = new Date(item._id?.date || item.date);
-          return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-        });
-
-        const chartData: ChartData = {
-          labels,
-          datasets: [{
-            label: 'Revenue (₹)',
-            data: revenueData.map((item: any) => item.totalRevenue || item.revenue || 0),
-            backgroundColor: 'rgb(11, 74, 111)',
-            borderRadius: 8
-          }]
-        };
-
-        return chartData;
-      })
+  getDailyRevenue(): Observable<DailyRevenue[]> {
+    return this.http.get<any>(`${this.baseUrl}/reports/profit`).pipe(
+      map((response) =>
+        response.data.trend.map((day: any) => ({ date: day.period, revenue: day.revenue }))
+      )
     );
   }
 }

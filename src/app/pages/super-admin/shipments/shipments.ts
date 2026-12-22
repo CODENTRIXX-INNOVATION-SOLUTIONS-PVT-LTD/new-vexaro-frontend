@@ -1,111 +1,153 @@
-import { Component, inject, OnInit, ChangeDetectorRef } from '@angular/core';
-import { CommonModule } from '@angular/common';
+import { DatePipe } from '@angular/common';
+import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ShipmentService, ShipmentListItem } from '../../../services/shipment.service';
+import { RouterLink } from '@angular/router';
+import { catchError, debounceTime, distinctUntilChanged, EMPTY, Subject, switchMap } from 'rxjs';
+import { ShipmentService } from '../../../services/shipment.service';
 import { PaginationComponent } from '../../../shared/pagination/pagination';
+import { getUserFriendlyError } from '../../../shared/user-facing-error';
+
+type SortField = 'createdAt' | 'awb' | 'carrier' | 'weight';
+
+interface ShipmentRow {
+  id: string;
+  awb: string;
+  merchant: string;
+  distributor: string;
+  carrier: string;
+  weight: number;
+  createdAt: string;
+  status: { label: string; css: string };
+}
+
+/** `value` is what the API filters by; one label can cover several statuses. */
+const STATUSES = [
+  { label: 'Pending', value: 'ORDER_CREATED', css: 'pending' },
+  { label: 'In Transit', value: 'PICKED_UP,ARRIVED_AT_HUB,OUT_FOR_DELIVERY', css: 'transit' },
+  { label: 'Delivered', value: 'DELIVERED', css: 'success' },
+  { label: 'Failed', value: 'DELIVERY_FAILED', css: 'failed' },
+  { label: 'Returned (RTO)', value: 'RTO', css: 'failed' },
+  { label: 'Cancelled', value: 'CANCELLED', css: 'failed' },
+];
+
+const nameOf = (user: any, fallback: string): string =>
+  user?.companyName || [user?.firstName, user?.lastName].filter(Boolean).join(' ') || fallback;
 
 @Component({
   selector: 'app-shipments',
-  standalone: true,
-  imports: [CommonModule, FormsModule, PaginationComponent],
+  imports: [DatePipe, FormsModule, RouterLink, PaginationComponent],
   templateUrl: './shipments.html',
   styleUrl: './shipments.css',
 })
 export class Shipments implements OnInit {
-  private shipmentService = inject(ShipmentService);
-  private cdr = inject(ChangeDetectorRef);
+  private readonly shipmentService = inject(ShipmentService);
+  private readonly destroyRef = inject(DestroyRef);
 
-  shipments: any[] = [];
-  loading: boolean = false;
-  error: string = '';
-  searchTerm: string = '';
-  filterStatus: string = 'All';
-  page = 1;
+  readonly statuses = STATUSES;
+  readonly columns: { label: string; sort?: SortField }[] = [
+    { label: 'AWB Number', sort: 'awb' },
+    { label: 'Merchant' },
+    { label: 'Distributor' },
+    { label: 'Carrier', sort: 'carrier' },
+    { label: 'Weight', sort: 'weight' },
+    { label: 'Date & Time', sort: 'createdAt' },
+    { label: 'Status' },
+  ];
   readonly limit = 20;
-  total = 0;
 
-  get totalPages(): number { return Math.ceil(this.total / this.limit) || 1; }
+  readonly shipments = signal<ShipmentRow[]>([]);
+  readonly total = signal(0);
+  readonly loading = signal(true);
+  readonly error = signal('');
+  readonly page = signal(1);
+  readonly sortBy = signal<SortField>('createdAt');
+  readonly sortOrder = signal<'asc' | 'desc'>('desc');
 
-  ngOnInit() {
-    this.loadShipments();
+  searchTerm = '';
+  status = '';
+
+  private readonly search$ = new Subject<string>();
+  private readonly load$ = new Subject<void>();
+
+  ngOnInit(): void {
+    this.search$
+      .pipe(debounceTime(350), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.loadPage(1));
+
+    // switchMap drops a slow earlier response, so it cannot replace a newer one.
+    this.load$
+      .pipe(
+        switchMap(() => this.fetchShipments()),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((response) => {
+        this.shipments.set((response.data?.shipments ?? []).map((shipment) => this.toRow(shipment)));
+        this.total.set(response.meta?.total ?? 0);
+        this.loading.set(false);
+      });
+
+    this.loadPage(1);
   }
 
-  loadShipments() {
-    this.loading = true;
-    this.error = '';
-    
-    const token = localStorage.getItem('accessToken');
-    console.log('Token exists:', !!token);
-    console.log('Token:', token?.substring(0, 20) + '...');
-    
-    this.shipmentService.listShipments({ page: this.page, limit: this.limit }).subscribe({
-      next: (response) => {
-        console.log('API Response:', response);
-        if (response.success && response.data?.shipments) {
-          this.total = response.meta?.total ?? response.data.shipments.length;
-          this.shipments = response.data.shipments.map((s: any) => ({
-            awb: s.awb,
-            merchant: s.merchantId?.companyName || s.merchantId?.firstName || 'Unknown',
-            distributor: s.distributorId?.companyName || 'N/A',
-            carrier: s.carrier || 'N/A',
-            weight: `${s.weight} kg`,
-            status: this.mapStatus(s.status),
-            date: new Date(s.createdAt).toLocaleString('en-IN', {
-              day: '2-digit',
-              month: 'short',
-              year: 'numeric',
-              hour: '2-digit',
-              minute: '2-digit',
-            })
-          }));
-          console.log('Mapped shipments:', this.shipments);
-        } else {
-          this.error = 'No shipments data in response';
-        }
-        this.loading = false;
-        this.cdr.detectChanges();
-      },
-      error: (err) => {
-        console.error('Error loading shipments:', err);
-        this.error = `Failed to load shipments: ${err.message || err.status || 'Unknown error'}`;
-        this.loading = false;
-        this.cdr.detectChanges();
-      }
-    });
+  onSearch(term: string): void {
+    this.search$.next(term.trim());
   }
 
-  mapStatus(status: string): string {
-    const statusMap: { [key: string]: string } = {
-      'ORDER_CREATED': 'Pending',
-      'PICKED_UP': 'In Transit',
-      'ARRIVED_AT_HUB': 'In Transit',
-      'OUT_FOR_DELIVERY': 'In Transit',
-      'DELIVERED': 'Delivered',
-      'RTO': 'Failed',
-      'CANCELLED': 'Cancelled'
-    };
-    return statusMap[status] || status;
-  }
-
-  get filteredShipments() {
-    return this.shipments.filter(s => {
-      const matchesSearch = s.awb.toLowerCase().includes(this.searchTerm.toLowerCase()) || 
-                            s.merchant.toLowerCase().includes(this.searchTerm.toLowerCase());
-      const matchesStatus = this.filterStatus === 'All' || s.status === this.filterStatus;
-      return matchesSearch && matchesStatus;
-    });
-  }
-
-  goToPage(page: number): void {
-    if (page < 1 || page > this.totalPages || page === this.page) return;
-    this.page = page;
-    this.loadShipments();
-  }
-
-  cancelShipment(shipment: any) {
-    if (confirm(`Are you sure you want to intervene and cancel shipment ${shipment.awb}? This will trigger automated wholesale margin reversals back to the Distributor.`)) {
-      shipment.status = 'Cancelled';
-      alert(`Shipment ${shipment.awb} cancelled successfully. Reversal initiated.`);
+  sort(field: SortField): void {
+    if (this.sortBy() === field) {
+      this.sortOrder.update((order) => (order === 'asc' ? 'desc' : 'asc'));
+    } else {
+      this.sortBy.set(field);
+      this.sortOrder.set(field === 'createdAt' ? 'desc' : 'asc');
     }
+    this.loadPage(1);
+  }
+
+  loadPage(page: number): void {
+    this.page.set(page);
+    this.load$.next();
+  }
+
+  ariaSort(field?: SortField): 'ascending' | 'descending' | null {
+    if (field !== this.sortBy()) return null;
+    return this.sortOrder() === 'asc' ? 'ascending' : 'descending';
+  }
+
+  private fetchShipments() {
+    this.loading.set(true);
+    this.error.set('');
+    return this.shipmentService
+      .listShipments({
+        page: this.page(),
+        limit: this.limit,
+        status: this.status,
+        search: this.searchTerm.trim(),
+        sortBy: this.sortBy(),
+        sortOrder: this.sortOrder(),
+      })
+      .pipe(
+        catchError((error) => {
+          this.shipments.set([]);
+          this.total.set(0);
+          this.loading.set(false);
+          this.error.set(getUserFriendlyError(error, 'Could not load shipments. Please try again.'));
+          return EMPTY;
+        }),
+      );
+  }
+
+  private toRow(shipment: any): ShipmentRow {
+    const status = STATUSES.find((option) => option.value.split(',').includes(shipment.status));
+    return {
+      id: shipment._id,
+      awb: shipment.awb,
+      merchant: nameOf(shipment.merchantId, 'Unknown'),
+      distributor: nameOf(shipment.distributorId, 'N/A'),
+      carrier: shipment.carrier || 'N/A',
+      weight: shipment.weight,
+      createdAt: shipment.createdAt,
+      status: status ?? { label: shipment.status, css: 'pending' },
+    };
   }
 }

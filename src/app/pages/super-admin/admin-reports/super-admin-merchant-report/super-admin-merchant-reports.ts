@@ -1,197 +1,46 @@
-import { AfterViewInit, Component, inject, OnInit } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
-import Chart from 'chart.js/auto';
-
+import { DatePipe } from '@angular/common';
+import { Component, computed } from '@angular/core';
 import { StatsCards } from '../../../../components/stats-cards/stats-cards';
-import { ReportsService } from '../../../../services/reports.service';
-import { ChangeDetectorRef } from '@angular/core';
+import { ReportChart } from '../report-chart';
+import { formatPeriod, formatRupees, ReportTab, TrendPoint } from '../report-tab';
+
+interface MerchantReport {
+  summary: {
+    total: number;
+    active: number;
+    inactive: number;
+    joined: number;
+    shipping: number;
+    averageShipments: number;
+  };
+  growth: TrendPoint[];
+  topMerchants: { id: string; name: string; shipments: number; delivered: number; revenue: number }[];
+  recentMerchants: { id: string; name: string; distributor: string | null; joinedAt: string; isActive: boolean }[];
+}
 
 @Component({
   selector: 'app-super-admin-merchant-reports',
-  standalone: true,
-  imports: [
-    CommonModule,
-    FormsModule,
-    StatsCards
-  ],
+  imports: [DatePipe, StatsCards, ReportChart],
   templateUrl: './super-admin-merchant-reports.html',
-  styleUrl: '../super-admin-revenue-reports/super-admin-revenue-reports.css',
+  styleUrl: '../report-tab.css',
 })
-export class SuperAdminMerchantReports implements OnInit, AfterViewInit {
-  private reportsService = inject(ReportsService);
-  private cdr = inject(ChangeDetectorRef);
-  
-  isLoading = false;
+export class SuperAdminMerchantReports extends ReportTab<MerchantReport> {
+  protected readonly tab = 'merchants';
+  readonly formatRupees = formatRupees;
 
-  merchantCards = [
-    {
-      title: 'Total Merchants',
-      value: 0,
-      icon: 'fas fa-store',
-      bgColor: '#DBEAFE',
-      iconColor: 'rgb(11, 74, 111)'
-    },
-    {
-      title: 'Active Merchants',
-      value: 0,
-      icon: 'fas fa-user-check',
-      bgColor: '#DCFCE7',
-      iconColor: '#16A34A'
-    },
-    {
-      title: 'New This Month',
-      value: 0,
-      icon: 'fas fa-user-plus',
-      bgColor: '#FEF3C7',
-      iconColor: '#D97706'
-    }
-  ];
+  readonly cards = computed(() => {
+    const summary = this.report()?.summary;
+    return [
+      { title: 'All Merchants', value: summary?.total ?? '—', icon: 'fas fa-store', bgColor: '#DBEAFE', iconColor: 'rgb(11, 74, 111)' },
+      { title: 'Active Accounts', value: summary?.active ?? '—', icon: 'fas fa-check-circle', bgColor: '#DCFCE7', iconColor: '#16A34A' },
+      { title: 'Inactive Accounts', value: summary?.inactive ?? '—', icon: 'fas fa-ban', bgColor: '#F1F5F9', iconColor: '#475569' },
+      { title: 'Joined in This Period', value: summary?.joined ?? '—', icon: 'fas fa-user-plus', bgColor: '#FEF3C7', iconColor: '#D97706' },
+      { title: 'Merchants Who Shipped', value: summary?.shipping ?? '—', icon: 'fas fa-truck', bgColor: '#DBEAFE', iconColor: 'rgb(11, 74, 111)' },
+      { title: 'Average Shipments Each', value: summary?.averageShipments ?? '—', icon: 'fas fa-box', bgColor: '#F3E8FF', iconColor: '#9333EA' },
+    ];
+  });
 
-  merchantInsights = [
-    {
-      title: 'Merchant Retention',
-      value: '0%',
-      icon: 'fas fa-users'
-    },
-    {
-      title: 'Top Category',
-      value: '—',
-      icon: 'fas fa-tags'
-    },
-    {
-      title: 'Inactive Merchants',
-      value: '0',
-      icon: 'fas fa-user-clock'
-    }
-  ];
-
-  topMerchants: any[] = [];
-  recentMerchants: any[] = [];
-
-  ngOnInit() {
-    this.loadMerchantData();
-  }
-
-  loadMerchantData() {
-    this.isLoading = true;
-    
-    // Load merchant summary
-    this.reportsService.getMerchantSummary().subscribe({
-      next: (res) => {
-        if (res.success && res.data) {
-          this.merchantCards[0].value = res.data.totalMerchants || 0;
-          this.merchantCards[1].value = res.data.activeMerchants || 0;
-          this.merchantCards[2].value = res.data.newThisMonth || 0;
-        }
-        this.isLoading = false;
-        this.cdr.detectChanges();
-      },
-      error: (err) => {
-        console.error('Error loading merchant summary:', err);
-        this.isLoading = false;
-        this.cdr.detectChanges();
-      }
-    });
-
-    // Load merchant insights
-    this.reportsService.getMerchantInsights().subscribe({
-      next: (res) => {
-        if (res.success && res.data) {
-          this.merchantInsights[0].value = (res.data.retentionRate || 0) + '%';
-          
-          this.merchantInsights[1].value = res.data.topCategory || '—';
-          this.merchantInsights[2].value = res.data.inactiveMerchants || 0;
-        }
-
-        this.cdr.detectChanges();
-      },
-
-      error: (err) => {
-        console.error('Error loading merchant insights:', err);
-      }
-    });
-
-    // Load top merchants
-    this.reportsService.getTopMerchants({ limit: 3 }).subscribe({
-      next: (res) => {
-        if (res.success && res.data) {
-          this.topMerchants = (res.data.merchants || []).map((m: any) => ({
-            merchantName: m.merchantName || 'Unknown',
-            orders: m.orders || 0
-          }));
-        }
-        this.cdr.detectChanges();
-      },
-      error: (err) => {
-        console.error('Error loading top merchants:', err);
-      }
-    });
-
-    // Load recent merchants
-    this.reportsService.getRecentMerchants({ limit: 3 }).subscribe({
-      next: (res) => {
-        if (res.success && res.data) {
-          this.recentMerchants = (res.data.merchants || []).map((m: any) => ({
-            merchantName: m.companyName || m.firstName || 'Unknown',
-            city: m.city || '—',
-            joinedDate: m.createdAt 
-              ? new Date(m.createdAt).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-              : '—',
-            status: m.status || 'Active'
-          }));
-        }
-        this.cdr.detectChanges();
-      },
-      error: (err) => {
-        console.error('Error loading recent merchants:', err);
-      }
-    });
-
-    // Load merchant growth
-    this.reportsService.getMerchantGrowth({ period: 'month' }).subscribe({
-      next: (res) => {
-        if (res.success && res.data) {
-          this.renderGrowthChart(res.data);
-        }
-      },
-      error: (err) => {
-        console.error('Error loading merchant growth:', err);
-      }
-    });
-
-  }
-
-  ngAfterViewInit(): void {
-    // Charts will be rendered after data loads
-  }
-
-  renderGrowthChart(data: any) {
-    const ctx = document.getElementById('merchantGrowthChart') as HTMLCanvasElement;
-    if (!ctx) return;
-
-    // Parse backend data: { growth: [{ _id: '2024-01-01', count: 10 }] }
-    const growthData = data.growth || [];
-    const labels = growthData.map((item: any) => item._id);
-    const values = growthData.map((item: any) => item.count);
-
-    new Chart(ctx, {
-      type: 'line',
-      data: {
-        labels: labels,
-        datasets: [{
-          label: 'Merchants',
-          data: values,
-          borderColor: 'rgb(11, 74, 111)',
-          backgroundColor: 'rgb(11, 74, 111)',
-          tension: 0.4
-        }]
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false
-      }
-    });
-  }
-
+  readonly growthPoints = computed(() =>
+    (this.report()?.growth ?? []).map((point) => ({ label: formatPeriod(point.period), value: point.value })),
+  );
 }

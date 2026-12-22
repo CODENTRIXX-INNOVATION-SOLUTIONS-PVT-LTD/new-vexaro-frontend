@@ -209,6 +209,21 @@
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
 }
 
+.form-control.is-invalid {
+    border-color: #dc2626;
+}
+
+.form-control.is-invalid:focus {
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+}
+
+.field-error {
+    margin: 0;
+    color: #b91c1c;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
 select.form-control {
     cursor: pointer;
     appearance: none;
@@ -221,11 +236,23 @@ select.form-control {
 
 .form-row {
     display: flex;
+    align-items: stretch;
     gap: 16px;
 }
 
 .flex-1 {
     flex: 1;
+}
+
+.pincode-hint {
+    min-height: 20px;
+    margin: -8px 0 16px;
+    color: #64748b;
+    font-size: 13px;
+}
+
+.pincode-hint.is-warning {
+    color: #b45309;
 }
 
 textarea.form-control {

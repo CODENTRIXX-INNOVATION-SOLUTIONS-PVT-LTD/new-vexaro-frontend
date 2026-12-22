@@ -1,5 +1,6 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { UserService } from '../../services/user.service';
 
 interface RegistrationRow {
@@ -13,7 +14,7 @@ interface RegistrationRow {
 @Component({
   selector: 'app-recent-registrations',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, RouterLink],
   templateUrl: './recent-registrations.html',
   styleUrl: '../../common-css/super-admin-dashboard-page-bottom-table.css'
 })

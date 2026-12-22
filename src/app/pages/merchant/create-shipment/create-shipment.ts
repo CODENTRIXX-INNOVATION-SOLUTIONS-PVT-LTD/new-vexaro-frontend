@@ -1,15 +1,17 @@
-import { Component, OnInit, signal, inject } from "@angular/core";
+import { afterNextRender, Component, DestroyRef, ElementRef, Injector, OnInit, signal, inject } from "@angular/core";
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { Router, RouterLink } from "@angular/router";
 import { FormsModule } from "@angular/forms";
 import { CommonModule } from "@angular/common";
-import { finalize } from "rxjs";
+import { catchError, finalize, map, of, Subject, switchMap } from "rxjs";
 import {
   MerchantService,
   MerchantWarehouse,
 } from "../../../services/merchant.service";
-import { ShipmentService } from "../../../services/shipment.service";
+import { PincodeLocation, ShipmentService } from "../../../services/shipment.service";
 import { getUserFriendlyError } from "../../../shared/user-facing-error";
-import { INDIA_STATE_OPTIONS, IndiaStateOption } from "./india-location-options";
+import { FieldErrors, ShipmentForm, validateStep } from "./create-shipment-validation";
+import { INDIA_STATE_OPTIONS } from "./india-location-options";
 
 @Component({
   selector: "app-create-shipment",
@@ -18,22 +20,28 @@ import { INDIA_STATE_OPTIONS, IndiaStateOption } from "./india-location-options"
   templateUrl: "./create-shipment.html",
   styleUrls: ["./create-shipment.css"],
 })
-export class CreateShipment implements OnInit {
+export class CreateShipment implements OnInit, ShipmentForm {
   private router = inject(Router);
   private merchantService = inject(MerchantService);
   private shipmentService = inject(ShipmentService);
+  private destroyRef = inject(DestroyRef);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private injector = inject(Injector);
 
   // ── Payment / order fields ────────────────────────────────────────────────
   merchantOrderRef = "";
-  declaredValue = 0;
+  declaredValue: number | null = 0;
   isCOD = false;
-  codAmount = 0;
+  codAmount: number | null = 0;
 
   currentStep = signal(1);
   isLoadingRates = signal(false);
-  isValidatingPincode = signal(false);
   isSubmitting = signal(false);
   errorMessage = "";
+
+  /** Fields the merchant has left, and steps they tried to finish: only these show errors. */
+  private touchedFields = new Set<string>();
+  private attemptedSteps = new Set<number>();
 
   // ── Success state (shown after booking instead of alert) ─────────────────
   bookingSuccess = signal(false);
@@ -68,11 +76,18 @@ export class CreateShipment implements OnInit {
   receiverPincode = "";
   receiverCity = "";
   receiverState = "";
-  receiverStateName = "";
   readonly receiverCountries = ["India"];
-  readonly receiverStates: IndiaStateOption[] = INDIA_STATE_OPTIONS;
-  receiverCities: string[] = [];
-  private verifiedReceiverPincodeKey = "";
+
+  /**
+   * The pincode fills in the state and city. "manual" means India Post does not
+   * know the pincode or did not answer, so the merchant enters them instead.
+   */
+  readonly pincodeStatus = signal<"empty" | "loading" | "found" | "manual">("empty");
+  readonly pincodeHint = signal("");
+  readonly receiverStates = signal<string[]>([]);
+  readonly receiverCities = signal<string[]>([]);
+  private receiverLocations: PincodeLocation[] = [];
+  private readonly pincodeLookup$ = new Subject<string>();
 
   updateReceiverAddress(): void {
     this.receiverAddress =
@@ -82,36 +97,88 @@ export class CreateShipment implements OnInit {
         : "");
   }
 
-  onReceiverStateChange(stateName: string): void {
-    const selectedState = this.receiverStates.find(
-      (state) => state.name === stateName,
-    );
-    this.receiverStateName = stateName;
-    this.receiverState = selectedState?.name || "";
-    this.receiverCity = "";
-    this.receiverPincode = "";
-    this.receiverCities = selectedState ? [...selectedState.cities] : [];
-    this.resetReceiverPincodeValidation();
+  onPhoneInput(field: "pickupPhone" | "receiverPhone", event: Event): void {
+    const input = event.target as HTMLInputElement;
+    this[field] = input.value = this.cleanPhone(input.value);
   }
 
-  onReceiverCityChange(cityName: string): void {
-    this.receiverCity = cityName;
-    this.receiverPincode = "";
-    this.resetReceiverPincodeValidation();
+  onReceiverPincodeInput(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    input.value = input.value.replace(/\D/g, "").slice(0, 6);
+    this.setReceiverPincode(input.value);
   }
 
-  onReceiverPincodeChange(value: string): void {
-    this.receiverPincode = String(value || "")
-      .replace(/\D/g, "")
-      .slice(0, 6);
-    this.resetReceiverPincodeValidation();
+  /** Digits only, without a leading 0 or +91. */
+  private cleanPhone(value: string): string {
+    return value.replace(/\D/g, "").replace(/^(0|91)(?=\d{10}$)/, "");
+  }
+
+  private setReceiverPincode(pincode: string): void {
+    if (pincode === this.receiverPincode) return;
+    this.receiverPincode = pincode;
+    this.setReceiverLocations([]);
+    this.pincodeHint.set("");
+
+    const isComplete = /^[1-9]\d{5}$/.test(pincode);
+    this.pincodeStatus.set(isComplete ? "loading" : "empty");
+    this.pincodeLookup$.next(isComplete ? pincode : "");
+  }
+
+  onReceiverStateChange(state: string): void {
+    const location = this.receiverLocations.find((item) => item.state === state);
+    const listed = INDIA_STATE_OPTIONS.find((item) => item.name === state);
+    this.receiverState = state;
+    this.receiverCity = location?.city ?? "";
+    this.receiverCities.set(location?.cities ?? listed?.cities ?? []);
+  }
+
+  private setReceiverLocations(locations: PincodeLocation[]): void {
+    this.receiverLocations = locations;
+    this.receiverStates.set(locations.map((location) => location.state));
+    this.onReceiverStateChange(locations[0]?.state ?? "");
+  }
+
+  private listenForPincode(): void {
+    this.pincodeLookup$
+      .pipe(
+        // An empty value cancels the lookup of a pincode that was edited meanwhile.
+        switchMap((pincode) =>
+          pincode
+            ? this.shipmentService.lookupPincode(pincode).pipe(
+                map((res) => ({ locations: res.data.locations, failed: false })),
+                catchError(() => of({ locations: [], failed: true })),
+              )
+            : of(null),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((result) => {
+        if (!result) return;
+        this.setReceiverLocations(result.locations);
+        if (result.locations.length) {
+          this.pincodeStatus.set("found");
+          this.pincodeHint.set(
+            result.locations.length > 1
+              ? "This pincode covers more than one state. Please check the state and city."
+              : "Filled in from the pincode. You can change the city.",
+          );
+          return;
+        }
+        this.receiverStates.set(INDIA_STATE_OPTIONS.map((state) => state.name));
+        this.pincodeStatus.set("manual");
+        this.pincodeHint.set(
+          result.failed
+            ? "Could not look up this pincode right now. Please enter the state and city yourself."
+            : "This pincode was not found. Please check it, or enter the state and city yourself.",
+        );
+      });
   }
 
   // ── Step 3: Package details ───────────────────────────────────────────────
-  weight = 0.5;
-  length = 10;
-  width = 10;
-  height = 10;
+  weight: number | null = 0.5;
+  length: number | null = 10;
+  width: number | null = 10;
+  height: number | null = 10;
   itemType = "Parcel";
   isFragile = false;
 
@@ -120,19 +187,19 @@ export class CreateShipment implements OnInit {
   // ── New Order Details fields ──────────────────────────────────────────────
   productName = "";
   sku = "";
-  quantity = 1;
-  sellingPrice = 0;
-  discount = 0;
-  tax = 0;
+  quantity: number | null = 1;
+  sellingPrice: number | null = 0;
+  discount: number | null = 0;
+  tax: number | null = 0;
   paymentMethod = "Prepaid";
-  merchantMarkup = 0;
+  merchantMarkup: number | null = 0;
 
   updateOrderValue(): void {
     const calculated =
       Number(this.sellingPrice || 0) * Number(this.quantity || 0) -
       Number(this.discount || 0) +
       Number(this.tax || 0);
-    this.declaredValue = Math.max(0, calculated);
+    this.declaredValue = Math.max(0, Math.round(calculated * 100) / 100);
     if (this.paymentMethod === "COD") {
       this.codAmount = this.declaredValue;
     }
@@ -153,6 +220,7 @@ export class CreateShipment implements OnInit {
   couriers: any[] = [];
 
   ngOnInit(): void {
+    this.listenForPincode();
     this.ensureGeneratedReferences();
     this.loadWarehouseDetails();
   }
@@ -209,7 +277,7 @@ export class CreateShipment implements OnInit {
     this.selectedWarehouseMongoId = this.getWarehouseId(wh);
     this.pickupAddress = this.formatWarehouseAddress(wh);
     this.pickupContact = wh.contactPerson || "";
-    this.pickupPhone = wh.phone || "";
+    this.pickupPhone = this.cleanPhone(wh.phone || "");
     this.pickupEmail = wh.email || "";
     this.warehousePincode = wh.pincode || "";
   }
@@ -274,13 +342,8 @@ export class CreateShipment implements OnInit {
 
   // ── Step navigation ───────────────────────────────────────────────────────
   nextStep(): void {
-    if (this.isValidatingPincode()) return;
     this.errorMessage = "";
-    if (!this.isCurrentStepValid()) return;
-    if (this.currentStep() === 2) {
-      this.validateReceiverPincodeBeforeNext();
-      return;
-    }
+    if (!this.isStepValid(this.currentStep())) return;
     if (this.currentStep() === 3) {
       this.checkServiceability();
     }
@@ -290,6 +353,7 @@ export class CreateShipment implements OnInit {
   }
 
   prevStep(): void {
+    this.errorMessage = "";
     if (this.currentStep() > 1) {
       this.currentStep.update((s) => s - 1);
     }
@@ -297,60 +361,9 @@ export class CreateShipment implements OnInit {
 
   selectStep(step: number): void {
     if (step <= this.currentStep()) {
+      this.errorMessage = "";
       this.currentStep.set(step);
     }
-  }
-
-  // Receiver pincode verification
-  private receiverPincodeValidationKey(): string {
-    return [this.receiverPincode, this.receiverState, this.receiverCity]
-      .map((value) => String(value || "").trim().toLowerCase())
-      .join("|");
-  }
-
-  private resetReceiverPincodeValidation(): void {
-    this.verifiedReceiverPincodeKey = "";
-  }
-
-  private validateReceiverPincodeBeforeNext(): void {
-    const validationKey = this.receiverPincodeValidationKey();
-    if (this.verifiedReceiverPincodeKey === validationKey) {
-      this.currentStep.update((s) => s + 1);
-      return;
-    }
-
-    this.isValidatingPincode.set(true);
-    this.shipmentService
-      .validatePincodeLocation({
-        pincode: this.receiverPincode,
-        state: this.receiverState,
-        city: this.receiverCity,
-      })
-      .pipe(finalize(() => this.isValidatingPincode.set(false)))
-      .subscribe({
-        next: (res) => {
-          const data = res.data || res;
-          if (data?.isValid) {
-            this.verifiedReceiverPincodeKey = validationKey;
-            this.currentStep.update((s) => s + 1);
-            return;
-          }
-          this.errorMessage =
-            data?.message ||
-            "Pincode does not match the selected state and city.";
-        },
-        error: (err) => {
-          if (err?.status === 404) {
-            this.errorMessage =
-              "Pincode verification route not found. Please restart/deploy the backend with the latest shipment pincode validation endpoint.";
-            return;
-          }
-          this.errorMessage = getUserFriendlyError(
-            err,
-            "Could not verify pincode. Please try again.",
-          );
-        },
-      });
   }
 
   // Serviceability check (called on Step 3 to Step 4 transition)
@@ -386,10 +399,10 @@ export class CreateShipment implements OnInit {
               journeyType: "forward",
               originPincode: this.warehousePincode,
               destinationPincode: this.receiverPincode,
-              deadWeight: this.weight * 1000,
-              length: this.length,
-              width: this.width,
-              height: this.height,
+              deadWeight: Number(this.weight) * 1000,
+              length: Number(this.length),
+              width: Number(this.width),
+              height: Number(this.height),
               paymentMethod: this.isCOD ? "cod" : "prepaid",
               ...(this.isCOD && this.codAmount
                 ? { shipmentValue: this.codAmount }
@@ -501,7 +514,12 @@ export class CreateShipment implements OnInit {
     this.errorMessage = "";
     this.ensureGeneratedReferences();
 
-    if (!this.isCurrentStepValid()) return;
+    // An earlier step may have been changed since it was checked.
+    const invalidStep = [1, 2, 3, 4].find((step) => !this.isStepValid(step));
+    if (invalidStep) {
+      this.currentStep.set(invalidStep);
+      return;
+    }
 
     const selected = this.couriers[this.selectedCourierIndex()];
     if (!selected) {
@@ -510,14 +528,6 @@ export class CreateShipment implements OnInit {
     }
     if (!selected.id || Number(selected.rate) <= 0) {
       this.errorMessage = "Please select a live priced courier before booking.";
-      return;
-    }
-    if (!Number.isFinite(Number(this.merchantMarkup)) || Number(this.merchantMarkup) < 0 || Number(this.merchantMarkup) > 1000000) {
-      this.errorMessage = "Enter a valid merchant markup between ₹0 and ₹10,00,000.";
-      return;
-    }
-    if (!/^\d+(\.\d{1,2})?$/.test(String(this.merchantMarkup))) {
-      this.errorMessage = "Merchant markup can have at most two decimal places.";
       return;
     }
 
@@ -538,11 +548,11 @@ export class CreateShipment implements OnInit {
       height: this.height,
       warehouseId: this.selectedWarehouseMongoId,
       destination: {
-        name: this.receiverName,
+        name: this.receiverName.trim(),
         phone: this.receiverPhone,
-        ...(this.receiverEmail ? { email: this.receiverEmail } : {}),
+        ...(this.receiverEmail.trim() ? { email: this.receiverEmail.trim() } : {}),
         addressLine: this.receiverAddress,
-        city: this.receiverCity,
+        city: this.receiverCity.trim(),
         state: this.receiverState,
         pincode: this.receiverPincode,
         country: this.receiverCountry || "India",
@@ -553,12 +563,12 @@ export class CreateShipment implements OnInit {
       paymentMethod: this.isCOD ? "COD" : "PREPAID",
       codAmount: this.isCOD ? this.codAmount : 0,
       declaredValue: this.declaredValue,
-      productName: this.productName,
+      productName: this.productName.trim(),
       sku: this.sku,
       quantity: this.quantity,
       sellingPrice: this.sellingPrice,
-      discount: this.discount,
-      tax: this.tax,
+      discount: this.discount ?? 0,
+      tax: this.tax ?? 0,
       merchantOrderRef: this.merchantOrderRef || undefined,
       merchantMarkup: Number(this.merchantMarkup || 0),
     };
@@ -636,12 +646,7 @@ export class CreateShipment implements OnInit {
     this.receiverAddressLine1 = "";
     this.receiverAddressLine2 = "";
     this.receiverCountry = "India";
-    this.receiverPincode = "";
-    this.receiverCity = "";
-    this.receiverState = "";
-    this.receiverStateName = "";
-    this.receiverCities = [];
-    this.resetReceiverPincodeValidation();
+    this.setReceiverPincode("");
     this.merchantOrderRef = "";
     this.isCOD = false;
     this.codAmount = 0;
@@ -661,94 +666,43 @@ export class CreateShipment implements OnInit {
     this.paymentMethod = "Prepaid";
     this.merchantMarkup = 0;
     this.pickupGST = "";
+    this.touchedFields.clear();
+    this.attemptedSteps.clear();
     this.ensureGeneratedReferences();
   }
 
-  // ── Per-step form validation ──────────────────────────────────────────────
-  private isCurrentStepValid(): boolean {
-    const phonePattern = /^[6-9]\d{9}$/;
-    const pincodePattern = /^\d{6}$/;
+  // ── Validation ────────────────────────────────────────────────────────────
+  /** Message to show under a field, or "" while it is fine or not filled in yet. */
+  fieldError(field: keyof FieldErrors): string {
+    const step = this.currentStep();
+    if (!this.touchedFields.has(field) && !this.attemptedSteps.has(step)) return "";
+    return validateStep(step, this)[field] ?? "";
+  }
 
-    if (this.currentStep() === 1) {
-      if (
-        !this.selectedWarehouseMongoId ||
-        !pincodePattern.test(this.warehousePincode)
-      ) {
-        this.errorMessage =
-          "Please select a pickup warehouse with a valid 6-digit pincode.";
-        return false;
-      }
+  get stepError(): string {
+    if (this.errorMessage) return this.errorMessage;
+    const step = this.currentStep();
+    const hasErrors = this.attemptedSteps.has(step) && Object.keys(validateStep(step, this)).length > 0;
+    return hasErrors ? "Please correct the highlighted fields to continue." : "";
+  }
+
+  onFieldBlur(event: FocusEvent): void {
+    // A message appearing now would move the button that is being clicked.
+    if (event.relatedTarget instanceof HTMLButtonElement) return;
+    this.touchedFields.add((event.target as HTMLElement).id);
+  }
+
+  private isStepValid(step: number): boolean {
+    this.attemptedSteps.add(step);
+    if (step === 2 && this.pincodeStatus() === "loading") {
+      this.errorMessage = "Please wait while the pincode is looked up.";
+      return false;
     }
-
-    if (this.currentStep() === 2) {
-      this.updateReceiverAddress();
-      if (
-        !this.receiverName.trim() ||
-        !phonePattern.test(this.receiverPhone) ||
-        !this.receiverAddressLine1.trim() ||
-        !pincodePattern.test(this.receiverPincode) ||
-        !this.receiverCity.trim() ||
-        !this.receiverState.trim()
-      ) {
-        this.errorMessage =
-          "Please enter complete receiver details with a valid 10-digit phone, address line 1, and 6-digit pincode.";
-        return false;
-      }
-    }
-
-    if (this.currentStep() === 3 || this.currentStep() === 4) {
-      if (!this.productName.trim()) {
-        this.errorMessage = "Product name is required.";
-        return false;
-      }
-      this.ensureGeneratedReferences();
-      if (!this.quantity || this.quantity <= 0) {
-        this.errorMessage = "Quantity must be greater than zero.";
-        return false;
-      }
-      if (this.sellingPrice < 0) {
-        this.errorMessage = "Selling price cannot be negative.";
-        return false;
-      }
-      if (this.discount < 0) {
-        this.errorMessage = "Discount cannot be negative.";
-        return false;
-      }
-      if (this.tax < 0) {
-        this.errorMessage = "Tax cannot be negative.";
-        return false;
-      }
-      if (
-        !this.weight ||
-        this.weight <= 0 ||
-        !this.length ||
-        !this.width ||
-        !this.height ||
-        this.length <= 0 ||
-        this.width <= 0 ||
-        this.height <= 0
-      ) {
-        this.errorMessage =
-          "Package weight and dimensions must be greater than zero.";
-        return false;
-      }
-      if (!this.declaredValue || this.declaredValue <= 0) {
-        this.errorMessage = "Order value must be greater than zero.";
-        return false;
-      }
-      if (this.isCOD) {
-        if (!this.codAmount || this.codAmount <= 0) {
-          this.errorMessage =
-            "COD amount must be greater than zero when Cash on Delivery is enabled.";
-          return false;
-        }
-        if (this.codAmount > this.declaredValue) {
-          this.errorMessage = "COD amount cannot exceed the total order value.";
-          return false;
-        }
-      }
-    }
-
-    return true;
+    if (!Object.keys(validateStep(step, this)).length) return true;
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLElement>(".form-control.is-invalid")?.focus(),
+      { injector: this.injector },
+    );
+    return false;
   }
 }

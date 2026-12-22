@@ -1,22 +1,18 @@
-import { AfterViewInit, Component, inject } from '@angular/core';
+import { AfterViewInit, Component, inject, signal } from '@angular/core';
 import {
   Chart,
   CategoryScale,
   LinearScale,
   BarElement,
-  Title,
-  Tooltip,
-  Legend
+  Tooltip
 } from 'chart.js';
-import { DashboardService } from '../../services/dashboard.service';
+import { DailyRevenue, DashboardService } from '../../services/dashboard.service';
 
 Chart.register(
   CategoryScale,
   LinearScale,
   BarElement,
-  Title,
-  Tooltip,
-  Legend
+  Tooltip
 );
 
 @Component({
@@ -28,41 +24,51 @@ Chart.register(
 export class RevenueChart implements AfterViewInit {
   private dashboardService = inject(DashboardService);
 
+  /** Shown in place of the chart when there is nothing to draw. */
+  message = signal('');
+
   ngAfterViewInit(): void {
-    this.dashboardService.getRevenueChartData().subscribe({
-      next: (chartData) => {
-        this.renderChart(chartData);
+    this.dashboardService.getDailyRevenue().subscribe({
+      next: (days) => {
+        if (days.some((day) => day.revenue > 0)) {
+          this.renderChart(days);
+        } else {
+          this.message.set('No revenue in the last 30 days');
+        }
       },
       error: (error) => {
         console.error('Error fetching revenue chart data:', error);
-        // Fallback to empty chart on error
-        this.renderChart({
-          labels: ['No Data'],
-          datasets: [{ label: 'Revenue', data: [0], backgroundColor: 'rgb(11, 74, 111)', borderRadius: 8 }]
-        });
+        this.message.set('Could not load revenue');
       }
     });
   }
 
-  private renderChart(data: any): void {
+  private renderChart(days: DailyRevenue[]): void {
+    const rupees = (value: number | string) => `₹${Number(value).toLocaleString('en-IN')}`;
+
     new Chart('revenueChart', {
       type: 'bar',
       data: {
-        labels: data.labels,
-        datasets: data.datasets
+        labels: days.map((day) =>
+          new Date(day.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+        ),
+        datasets: [{
+          label: 'Revenue',
+          data: days.map((day) => day.revenue),
+          backgroundColor: 'rgb(11, 74, 111)',
+          borderRadius: 4
+        }]
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
         plugins: {
-          legend: {
-            position: 'top'
-          }
+          legend: { display: false },
+          tooltip: { callbacks: { label: (item) => rupees(item.parsed.y ?? 0) } }
         },
         scales: {
-          y: {
-            beginAtZero: true
-          }
+          x: { grid: { display: false } },
+          y: { beginAtZero: true, ticks: { callback: rupees } }
         }
       }
     });
