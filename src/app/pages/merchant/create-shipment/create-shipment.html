@@ -147,7 +147,7 @@
         </div>
 
         <!-- Form Panel -->
-        <div class="form-card">
+        <div class="form-card" (focusout)="onFieldBlur($event)">
 
             <!-- STEP 1: PICKUP DETAILS -->
             @if(currentStep() === 1){
@@ -165,13 +165,18 @@
                 </div>
 
                 <div class="form-group">
-                    <label>Warehouse *</label>
-                    <select class="form-control" [(ngModel)]="selectedWarehouseMongoId"
-                        (ngModelChange)="onWarehouseChange($event)">
+                    <label for="selectedWarehouseMongoId">Warehouse *</label>
+                    <select id="selectedWarehouseMongoId" class="form-control" [(ngModel)]="selectedWarehouseMongoId"
+                        (ngModelChange)="onWarehouseChange($event)"
+                        [class.is-invalid]="fieldError('selectedWarehouseMongoId')" [attr.aria-invalid]="!!fieldError('selectedWarehouseMongoId')"
+                        [attr.aria-describedby]="fieldError('selectedWarehouseMongoId') ? 'selectedWarehouseMongoId-error' : null">
                         @for(wh of warehouses; track getWarehouseId(wh)){
                         <option [value]="getWarehouseId(wh)">{{ wh.name || wh.warehouseId || 'Warehouse' }}</option>
                         }
                     </select>
+                    @if(fieldError('selectedWarehouseMongoId'); as message){
+                    <p class="field-error" id="selectedWarehouseMongoId-error">{{ message }}</p>
+                    }
                 </div>
 
                 <div class="form-group">
@@ -180,27 +185,47 @@
                 </div>
 
                 <div class="form-group">
-                    <label>Contact Person *</label>
-                    <input type="text" class="form-control" placeholder="Enter contact person name"
-                        [(ngModel)]="pickupContact">
+                    <label for="pickupContact">Contact Person *</label>
+                    <input id="pickupContact" type="text" class="form-control" placeholder="Enter contact person name"
+                        [(ngModel)]="pickupContact"
+                        [class.is-invalid]="fieldError('pickupContact')" [attr.aria-invalid]="!!fieldError('pickupContact')"
+                        [attr.aria-describedby]="fieldError('pickupContact') ? 'pickupContact-error' : null">
+                    @if(fieldError('pickupContact'); as message){
+                    <p class="field-error" id="pickupContact-error">{{ message }}</p>
+                    }
                 </div>
 
                 <div class="form-row">
                     <div class="form-group flex-1">
-                        <label>Mobile Number *</label>
-                        <input type="text" class="form-control" placeholder="Enter mobile number"
-                            [(ngModel)]="pickupPhone">
+                        <label for="pickupPhone">Mobile Number *</label>
+                        <input id="pickupPhone" type="text" class="form-control" placeholder="Enter mobile number"
+                            [value]="pickupPhone" (input)="onPhoneInput('pickupPhone', $event)" inputmode="tel"
+                            [class.is-invalid]="fieldError('pickupPhone')" [attr.aria-invalid]="!!fieldError('pickupPhone')"
+                            [attr.aria-describedby]="fieldError('pickupPhone') ? 'pickupPhone-error' : null">
+                        @if(fieldError('pickupPhone'); as message){
+                        <p class="field-error" id="pickupPhone-error">{{ message }}</p>
+                        }
                     </div>
                     <div class="form-group flex-1">
-                        <label>Email Address</label>
-                        <input type="email" class="form-control" placeholder="Enter email address"
-                            [(ngModel)]="pickupEmail">
+                        <label for="pickupEmail">Email Address</label>
+                        <input id="pickupEmail" type="email" class="form-control" placeholder="Enter email address"
+                            [(ngModel)]="pickupEmail"
+                            [class.is-invalid]="fieldError('pickupEmail')" [attr.aria-invalid]="!!fieldError('pickupEmail')"
+                            [attr.aria-describedby]="fieldError('pickupEmail') ? 'pickupEmail-error' : null">
+                        @if(fieldError('pickupEmail'); as message){
+                        <p class="field-error" id="pickupEmail-error">{{ message }}</p>
+                        }
                     </div>
                 </div>
 
                 <div class="form-group">
-                    <label>GST (Optional)</label>
-                    <input type="text" class="form-control" placeholder="Enter GST number" [(ngModel)]="pickupGST">
+                    <label for="pickupGST">GST (Optional)</label>
+                    <input id="pickupGST" type="text" class="form-control" placeholder="Enter GST number" [(ngModel)]="pickupGST"
+                        [class.is-invalid]="fieldError('pickupGST')" [attr.aria-invalid]="!!fieldError('pickupGST')"
+                        [attr.aria-describedby]="fieldError('pickupGST') ? 'pickupGST-error' : null">
+                    @if(fieldError('pickupGST'); as message){
+                    <p class="field-error" id="pickupGST-error">{{ message }}</p>
+                    }
                 </div>
 
                 <button class="dashed-btn" (click)="addNewAddress()">
@@ -215,8 +240,8 @@
                     <span>Add New Address</span>
                 </button>
 
-                @if(errorMessage && currentStep() === 1){
-                <div class="form-error">{{ errorMessage }}</div>
+                @if(stepError){
+                <div class="form-error" role="alert">{{ stepError }}</div>
                 }
                 <div class="form-actions right-align">
                     <button class="primary-btn btn-next" (click)="nextStep()">
@@ -250,28 +275,48 @@
                 </div>
 
                 <div class="form-group">
-                    <label>Receiver Name *</label>
-                    <input type="text" class="form-control" placeholder="Enter receiver name"
-                        [(ngModel)]="receiverName">
+                    <label for="receiverName">Receiver Name *</label>
+                    <input id="receiverName" type="text" class="form-control" placeholder="Enter receiver name"
+                        [(ngModel)]="receiverName"
+                        [class.is-invalid]="fieldError('receiverName')" [attr.aria-invalid]="!!fieldError('receiverName')"
+                        [attr.aria-describedby]="fieldError('receiverName') ? 'receiverName-error' : null">
+                    @if(fieldError('receiverName'); as message){
+                    <p class="field-error" id="receiverName-error">{{ message }}</p>
+                    }
                 </div>
 
                 <div class="form-row">
                     <div class="form-group flex-1">
-                        <label>Receiver Mobile *</label>
-                        <input type="text" class="form-control" placeholder="Enter receiver mobile number"
-                            [(ngModel)]="receiverPhone">
+                        <label for="receiverPhone">Receiver Mobile *</label>
+                        <input id="receiverPhone" type="text" class="form-control" placeholder="Enter receiver mobile number"
+                            [value]="receiverPhone" (input)="onPhoneInput('receiverPhone', $event)" inputmode="tel"
+                            [class.is-invalid]="fieldError('receiverPhone')" [attr.aria-invalid]="!!fieldError('receiverPhone')"
+                            [attr.aria-describedby]="fieldError('receiverPhone') ? 'receiverPhone-error' : null">
+                        @if(fieldError('receiverPhone'); as message){
+                        <p class="field-error" id="receiverPhone-error">{{ message }}</p>
+                        }
                     </div>
                     <div class="form-group flex-1">
-                        <label>Email (Optional)</label>
-                        <input type="email" class="form-control" placeholder="Enter receiver email address"
-                            [(ngModel)]="receiverEmail">
+                        <label for="receiverEmail">Email (Optional)</label>
+                        <input id="receiverEmail" type="email" class="form-control" placeholder="Enter receiver email address"
+                            [(ngModel)]="receiverEmail"
+                            [class.is-invalid]="fieldError('receiverEmail')" [attr.aria-invalid]="!!fieldError('receiverEmail')"
+                            [attr.aria-describedby]="fieldError('receiverEmail') ? 'receiverEmail-error' : null">
+                        @if(fieldError('receiverEmail'); as message){
+                        <p class="field-error" id="receiverEmail-error">{{ message }}</p>
+                        }
                     </div>
                 </div>
 
                 <div class="form-group">
-                    <label>Address Line 1 *</label>
-                    <input type="text" class="form-control" placeholder="House number, building name, street"
-                        [(ngModel)]="receiverAddressLine1">
+                    <label for="receiverAddressLine1">Address Line 1 *</label>
+                    <input id="receiverAddressLine1" type="text" class="form-control" placeholder="House number, building name, street"
+                        [(ngModel)]="receiverAddressLine1"
+                        [class.is-invalid]="fieldError('receiverAddressLine1')" [attr.aria-invalid]="!!fieldError('receiverAddressLine1')"
+                        [attr.aria-describedby]="fieldError('receiverAddressLine1') ? 'receiverAddressLine1-error' : null">
+                    @if(fieldError('receiverAddressLine1'); as message){
+                    <p class="field-error" id="receiverAddressLine1-error">{{ message }}</p>
+                    }
                 </div>
 
                 <div class="form-group">
@@ -282,43 +327,64 @@
 
                 <div class="form-row">
                     <div class="form-group flex-1">
-                        <label>Country *</label>
-                        <select class="form-control" [(ngModel)]="receiverCountry">
+                        <label for="receiverPincode">Pincode *</label>
+                        <input id="receiverPincode" type="text" class="form-control" placeholder="Enter 6-digit pincode"
+                            [value]="receiverPincode" (input)="onReceiverPincodeInput($event)"
+                            maxlength="6" inputmode="numeric"
+                            [class.is-invalid]="fieldError('receiverPincode')" [attr.aria-invalid]="!!fieldError('receiverPincode')"
+                            [attr.aria-describedby]="fieldError('receiverPincode') ? 'receiverPincode-error' : 'pincodeHint'">
+                        @if(fieldError('receiverPincode'); as message){
+                        <p class="field-error" id="receiverPincode-error">{{ message }}</p>
+                        }
+                    </div>
+                    <div class="form-group flex-1">
+                        <label for="receiverState">State *</label>
+                        <select id="receiverState" class="form-control" [ngModel]="receiverState"
+                            (ngModelChange)="onReceiverStateChange($event)" [disabled]="receiverStates().length < 2"
+                            [class.is-invalid]="fieldError('receiverState')" [attr.aria-invalid]="!!fieldError('receiverState')"
+                            [attr.aria-describedby]="fieldError('receiverState') ? 'receiverState-error' : null">
+                            <option value="" disabled>{{ pincodeStatus() === 'manual' ? 'Select state' : 'Enter pincode first' }}</option>
+                            @for(state of receiverStates(); track state){
+                            <option [value]="state">{{ state }}</option>
+                            }
+                        </select>
+                        @if(fieldError('receiverState'); as message){
+                        <p class="field-error" id="receiverState-error">{{ message }}</p>
+                        }
+                    </div>
+                </div>
+                <p id="pincodeHint" class="pincode-hint" [class.is-warning]="pincodeStatus() === 'manual'" aria-live="polite">
+                    {{ pincodeStatus() === 'loading' ? 'Finding state and city…' : pincodeHint() }}
+                </p>
+                <div class="form-row">
+                    <div class="form-group flex-1">
+                        <label for="receiverCity">City *</label>
+                        <input id="receiverCity" type="text" class="form-control" list="receiverCityOptions" maxlength="50"
+                            [placeholder]="receiverState ? 'Enter city' : pincodeStatus() === 'manual' ? 'Select state first' : 'Enter pincode first'"
+                            [(ngModel)]="receiverCity" [disabled]="!receiverState"
+                            [class.is-invalid]="fieldError('receiverCity')" [attr.aria-invalid]="!!fieldError('receiverCity')"
+                            [attr.aria-describedby]="fieldError('receiverCity') ? 'receiverCity-error' : null">
+                        @if(fieldError('receiverCity'); as message){
+                        <p class="field-error" id="receiverCity-error">{{ message }}</p>
+                        }
+                        <datalist id="receiverCityOptions">
+                            @for(city of receiverCities(); track city){
+                            <option [value]="city"></option>
+                            }
+                        </datalist>
+                    </div>
+                    <div class="form-group flex-1">
+                        <label for="receiverCountry">Country *</label>
+                        <select id="receiverCountry" class="form-control" [(ngModel)]="receiverCountry">
                             @for(country of receiverCountries; track country){
                             <option [value]="country">{{ country }}</option>
                             }
                         </select>
                     </div>
-                    <div class="form-group flex-1">
-                        <label>State *</label>
-                        <select class="form-control" [(ngModel)]="receiverStateName"
-                            (ngModelChange)="onReceiverStateChange($event)">
-                            <option value="" disabled>Select state</option>
-                            @for(state of receiverStates; track state.name){
-                            <option [value]="state.name">{{ state.name }}</option>
-                            }
-                        </select>
-                    </div>
-                    <div class="form-group flex-1">
-                        <label>City *</label>
-                        <select class="form-control" [(ngModel)]="receiverCity"
-                            (ngModelChange)="onReceiverCityChange($event)" [disabled]="!receiverStateName">
-                            <option value="" disabled>{{ receiverStateName ? 'Select city' : 'Select state first' }}</option>
-                            @for(city of receiverCities; track city){
-                            <option [value]="city">{{ city }}</option>
-                            }
-                        </select>
-                    </div>
-                    <div class="form-group flex-1">
-                        <label>Pincode *</label>
-                        <input type="text" class="form-control" placeholder="Enter 6-digit pincode"
-                            [ngModel]="receiverPincode" (ngModelChange)="onReceiverPincodeChange($event)"
-                            maxlength="6" inputmode="numeric" [disabled]="!receiverCity">
-                    </div>
                 </div>
 
-                @if(errorMessage && currentStep() === 2){
-                <div class="form-error">{{ errorMessage }}</div>
+                @if(stepError){
+                <div class="form-error" role="alert">{{ stepError }}</div>
                 }
                 <div class="form-actions justify-between">
                     <button class="secondary-btn" (click)="prevStep()">
@@ -332,8 +398,8 @@
                         </svg>
                         <span>Back</span>
                     </button>
-                    <button class="primary-btn btn-next" (click)="nextStep()" [disabled]="isValidatingPincode()">
-                        <span>{{ isValidatingPincode() ? 'Verifying...' : 'Next' }}</span>
+                    <button class="primary-btn btn-next" (click)="nextStep()" [disabled]="pincodeStatus() === 'loading'">
+                        <span>Next</span>
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                             stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"
                             style="width: 1em; height: 1em; display: inline-block; vertical-align: middle;"
@@ -369,9 +435,14 @@
                     </h4>
 
                     <div class="form-group">
-                        <label>Product Name *</label>
-                        <input type="text" class="form-control" placeholder="Enter product name"
-                            [(ngModel)]="productName">
+                        <label for="productName">Product Name *</label>
+                        <input id="productName" type="text" class="form-control" placeholder="Enter product name"
+                            [(ngModel)]="productName"
+                            [class.is-invalid]="fieldError('productName')" [attr.aria-invalid]="!!fieldError('productName')"
+                            [attr.aria-describedby]="fieldError('productName') ? 'productName-error' : null">
+                        @if(fieldError('productName'); as message){
+                        <p class="field-error" id="productName-error">{{ message }}</p>
+                        }
                     </div>
 
                     <div class="form-group">
@@ -386,47 +457,72 @@
                             <input type="text" class="form-control" readonly [value]="sku">
                         </div>
                         <div class="form-group flex-1">
-                            <label>Quantity *</label>
-                            <input type="number" class="form-control" placeholder="1" [(ngModel)]="quantity"
-                                (ngModelChange)="updateOrderValue()">
+                            <label for="quantity">Quantity *</label>
+                            <input id="quantity" type="number" class="form-control" placeholder="1" [(ngModel)]="quantity"
+                                (ngModelChange)="updateOrderValue()"
+                                [class.is-invalid]="fieldError('quantity')" [attr.aria-invalid]="!!fieldError('quantity')"
+                                [attr.aria-describedby]="fieldError('quantity') ? 'quantity-error' : null">
+                            @if(fieldError('quantity'); as message){
+                            <p class="field-error" id="quantity-error">{{ message }}</p>
+                            }
                         </div>
                     </div>
 
                     <div class="form-row">
                         <div class="form-group flex-1">
-                            <label>Selling Price *</label>
+                            <label for="sellingPrice">Selling Price *</label>
                             <div class="input-group">
-                                <input type="number" class="form-control" placeholder="0.00" [(ngModel)]="sellingPrice"
-                                    (ngModelChange)="updateOrderValue()">
+                                <input id="sellingPrice" type="number" class="form-control" placeholder="0.00" [(ngModel)]="sellingPrice"
+                                    (ngModelChange)="updateOrderValue()"
+                                    [class.is-invalid]="fieldError('sellingPrice')" [attr.aria-invalid]="!!fieldError('sellingPrice')"
+                                    [attr.aria-describedby]="fieldError('sellingPrice') ? 'sellingPrice-error' : null">
                                 <span class="input-suffix">₹</span>
                             </div>
+                            @if(fieldError('sellingPrice'); as message){
+                            <p class="field-error" id="sellingPrice-error">{{ message }}</p>
+                            }
                         </div>
                         <div class="form-group flex-1">
-                            <label>Discount</label>
+                            <label for="discount">Discount</label>
                             <div class="input-group">
-                                <input type="number" class="form-control" placeholder="0.00" [(ngModel)]="discount"
-                                    (ngModelChange)="updateOrderValue()">
+                                <input id="discount" type="number" class="form-control" placeholder="0.00" [(ngModel)]="discount"
+                                    (ngModelChange)="updateOrderValue()"
+                                    [class.is-invalid]="fieldError('discount')" [attr.aria-invalid]="!!fieldError('discount')"
+                                    [attr.aria-describedby]="fieldError('discount') ? 'discount-error' : null">
                                 <span class="input-suffix">₹</span>
                             </div>
+                            @if(fieldError('discount'); as message){
+                            <p class="field-error" id="discount-error">{{ message }}</p>
+                            }
                         </div>
                         <div class="form-group flex-1">
-                            <label>Tax</label>
+                            <label for="tax">Tax</label>
                             <div class="input-group">
-                                <input type="number" class="form-control" placeholder="0.00" [(ngModel)]="tax"
-                                    (ngModelChange)="updateOrderValue()">
+                                <input id="tax" type="number" class="form-control" placeholder="0.00" [(ngModel)]="tax"
+                                    (ngModelChange)="updateOrderValue()"
+                                    [class.is-invalid]="fieldError('tax')" [attr.aria-invalid]="!!fieldError('tax')"
+                                    [attr.aria-describedby]="fieldError('tax') ? 'tax-error' : null">
                                 <span class="input-suffix">₹</span>
                             </div>
+                            @if(fieldError('tax'); as message){
+                            <p class="field-error" id="tax-error">{{ message }}</p>
+                            }
                         </div>
                     </div>
 
                     <div class="form-row">
                         <div class="form-group flex-1">
-                            <label>Order Value (Declared Value) *</label>
+                            <label for="declaredValue">Order Value (Declared Value) *</label>
                             <div class="input-group">
-                                <input type="number" class="form-control" placeholder="0.00"
-                                    [(ngModel)]="declaredValue">
+                                <input id="declaredValue" type="number" class="form-control" placeholder="0.00"
+                                    [(ngModel)]="declaredValue"
+                                    [class.is-invalid]="fieldError('declaredValue')" [attr.aria-invalid]="!!fieldError('declaredValue')"
+                                    [attr.aria-describedby]="fieldError('declaredValue') ? 'declaredValue-error' : null">
                                 <span class="input-suffix">₹</span>
                             </div>
+                            @if(fieldError('declaredValue'); as message){
+                            <p class="field-error" id="declaredValue-error">{{ message }}</p>
+                            }
                         </div>
                         <div class="form-group flex-1">
                             <label>Payment Method *</label>
@@ -438,11 +534,16 @@
                         </div>
                         @if(isCOD) {
                         <div class="form-group flex-1 animate-fade-in">
-                            <label>COD Amount *</label>
+                            <label for="codAmount">COD Amount *</label>
                             <div class="input-group">
-                                <input type="number" class="form-control" placeholder="0.00" [(ngModel)]="codAmount">
+                                <input id="codAmount" type="number" class="form-control" placeholder="0.00" [(ngModel)]="codAmount"
+                                    [class.is-invalid]="fieldError('codAmount')" [attr.aria-invalid]="!!fieldError('codAmount')"
+                                    [attr.aria-describedby]="fieldError('codAmount') ? 'codAmount-error' : null">
                                 <span class="input-suffix">₹</span>
                             </div>
+                            @if(fieldError('codAmount'); as message){
+                            <p class="field-error" id="codAmount-error">{{ message }}</p>
+                            }
                         </div>
                         }
                     </div>
@@ -455,34 +556,54 @@
                         Specifications</h4>
 
                     <div class="form-group">
-                        <label>Weight (Actual) *</label>
+                        <label for="weight">Weight (Actual) *</label>
                         <div class="input-group">
-                            <input type="number" step="0.1" class="form-control" placeholder="2.5" [(ngModel)]="weight">
+                            <input id="weight" type="number" step="0.1" class="form-control" placeholder="2.5" [(ngModel)]="weight"
+                                [class.is-invalid]="fieldError('weight')" [attr.aria-invalid]="!!fieldError('weight')"
+                                [attr.aria-describedby]="fieldError('weight') ? 'weight-error' : null">
                             <span class="input-suffix">kg</span>
                         </div>
+                        @if(fieldError('weight'); as message){
+                        <p class="field-error" id="weight-error">{{ message }}</p>
+                        }
                     </div>
 
                     <div class="form-row">
                         <div class="form-group flex-1">
-                            <label>Length *</label>
+                            <label for="length">Length *</label>
                             <div class="input-group">
-                                <input type="number" class="form-control" placeholder="20" [(ngModel)]="length">
+                                <input id="length" type="number" class="form-control" placeholder="20" [(ngModel)]="length"
+                                    [class.is-invalid]="fieldError('length')" [attr.aria-invalid]="!!fieldError('length')"
+                                    [attr.aria-describedby]="fieldError('length') ? 'length-error' : null">
                                 <span class="input-suffix">cm</span>
                             </div>
+                            @if(fieldError('length'); as message){
+                            <p class="field-error" id="length-error">{{ message }}</p>
+                            }
                         </div>
                         <div class="form-group flex-1">
-                            <label>Width *</label>
+                            <label for="width">Width *</label>
                             <div class="input-group">
-                                <input type="number" class="form-control" placeholder="15" [(ngModel)]="width">
+                                <input id="width" type="number" class="form-control" placeholder="15" [(ngModel)]="width"
+                                    [class.is-invalid]="fieldError('width')" [attr.aria-invalid]="!!fieldError('width')"
+                                    [attr.aria-describedby]="fieldError('width') ? 'width-error' : null">
                                 <span class="input-suffix">cm</span>
                             </div>
+                            @if(fieldError('width'); as message){
+                            <p class="field-error" id="width-error">{{ message }}</p>
+                            }
                         </div>
                         <div class="form-group flex-1">
-                            <label>Height *</label>
+                            <label for="height">Height *</label>
                             <div class="input-group">
-                                <input type="number" class="form-control" placeholder="10" [(ngModel)]="height">
+                                <input id="height" type="number" class="form-control" placeholder="10" [(ngModel)]="height"
+                                    [class.is-invalid]="fieldError('height')" [attr.aria-invalid]="!!fieldError('height')"
+                                    [attr.aria-describedby]="fieldError('height') ? 'height-error' : null">
                                 <span class="input-suffix">cm</span>
                             </div>
+                            @if(fieldError('height'); as message){
+                            <p class="field-error" id="height-error">{{ message }}</p>
+                            }
                         </div>
                     </div>
 
@@ -503,8 +624,8 @@
                     </div>
                 </div>
 
-                @if(errorMessage && currentStep() === 3){
-                <div class="form-error">{{ errorMessage }}</div>
+                @if(stepError){
+                <div class="form-error" role="alert">{{ stepError }}</div>
                 }
                 <div class="form-actions justify-between">
                     <button class="secondary-btn" (click)="prevStep()">
@@ -719,9 +840,14 @@
                     <label for="merchantMarkup">Your private delivery markup</label>
                     <div class="input-group">
                         <input id="merchantMarkup" type="number" class="form-control" min="0" max="1000000"
-                            step="0.01" [(ngModel)]="merchantMarkup" placeholder="0.00">
+                            step="0.01" [(ngModel)]="merchantMarkup" placeholder="0.00"
+                            [class.is-invalid]="fieldError('merchantMarkup')" [attr.aria-invalid]="!!fieldError('merchantMarkup')"
+                            [attr.aria-describedby]="fieldError('merchantMarkup') ? 'merchantMarkup-error' : null">
                         <span class="input-suffix">₹</span>
                     </div>
+                    @if(fieldError('merchantMarkup'); as message){
+                    <p class="field-error" id="merchantMarkup-error">{{ message }}</p>
+                    }
                     <small style="display:block; margin-top:6px; color:#64748b;">
                         Private to you. Included in the customer delivery charge without changing Vexaro payments.
                     </small>
@@ -736,8 +862,8 @@
                     </div>
                 </div>
 
-                @if(errorMessage && currentStep() === 4){
-                <div class="form-error" style="margin-top: 12px; margin-bottom: 12px;">{{ errorMessage }}</div>
+                @if(stepError){
+                <div class="form-error" style="margin-top: 12px; margin-bottom: 12px;" role="alert">{{ stepError }}</div>
                 }
 
                 <!-- Existing Vexaro shipment charge; customer total is previewed above. -->

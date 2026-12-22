@@ -1,5 +1,6 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { FinanceService } from '../../services/finance.service';
 
 interface PaymentRow {
@@ -13,7 +14,7 @@ interface PaymentRow {
 @Component({
   selector: 'app-recent-payments',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, RouterLink],
   templateUrl: './recent-payments.html',
   styleUrl: '../../common-css/super-admin-dashboard-page-bottom-table.css'
 })

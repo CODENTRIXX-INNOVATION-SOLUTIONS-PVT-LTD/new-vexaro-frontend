@@ -131,6 +131,49 @@ td {
     vertical-align: middle;
 }
 
+.table-scroll {
+    overflow-x: auto;
+}
+
+/* The global small-screen table styles break row layout; this wrapper scrolls instead. */
+.table-scroll table {
+    display: table;
+}
+
+.table-scroll tr {
+    display: table-row;
+}
+
+.table-scroll .awb-cell {
+    white-space: nowrap;
+}
+
+.is-loading {
+    opacity: 0.5;
+}
+
+.sort-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.sort-button:hover,
+[aria-sort] .sort-button {
+    color: rgb(11, 74, 111);
+}
+
+.sort-button span {
+    font-size: 10px;
+}
+
 tbody tr:hover {
     background: #fafbff;
 }
@@ -139,12 +182,10 @@ tbody tr:hover {
     font-weight: 600;
     color: rgb(11, 74, 111);
     font-family: monospace;
-    display: flex;
-    align-items: center;
-    gap: 8px;
 }
 
 .awb-cell i {
+    margin-right: 4px;
     color: #94a3b8;
     font-size: 14px;
 }
@@ -185,27 +226,6 @@ tbody tr:hover {
 .status-badge.failed {
     background: #fee2e2;
     color: #991b1b;
-}
-
-.btn-cancel {
-    border: 1px solid #cbd5e1;
-    background: #ffffff;
-    color: #4b5563;
-    padding: 6px 12px;
-    border-radius: 6px;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    transition: all 0.2s;
-}
-
-.btn-cancel:hover {
-    background: #fef2f2;
-    border-color: #fca5a5;
-    color: #dc2626;
 }
 
 .no-results {

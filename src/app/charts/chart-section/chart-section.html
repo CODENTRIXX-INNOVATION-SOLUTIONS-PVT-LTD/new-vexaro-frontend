@@ -27,7 +27,10 @@
         </div>
 
         <div class="pie-container">
-            <canvas id="courierPieChart"></canvas>
+            <canvas id="courierChart" role="img" aria-label="Couriers with the most shipments"></canvas>
+            @if (courierMessage()) {
+            <p class="chart-message">{{ courierMessage() }}</p>
+            }
         </div>
 
     </div>

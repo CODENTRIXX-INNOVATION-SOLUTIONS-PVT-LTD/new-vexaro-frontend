@@ -24,6 +24,20 @@ export interface ShipmentListResponse {
   meta: any;
 }
 
+export interface PincodeLocation {
+  state: string;
+  city: string;
+  /** Other names merchants may know the place by: areas, towns, post offices. */
+  cities: string[];
+}
+
+export interface PincodeLookup {
+  pincode: string;
+  found: boolean;
+  /** More than one only when the pincode crosses a state border. */
+  locations: PincodeLocation[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class ShipmentService {
   private readonly baseUrl = (window as any).__env?.apiUrl ?? 'http://localhost:5000/api/v1';
@@ -35,6 +49,8 @@ export class ShipmentService {
     if (params.limit) httpParams = httpParams.set('limit', params.limit.toString());
     if (params.status) httpParams = httpParams.set('status', params.status);
     if (params.search) httpParams = httpParams.set('search', params.search);
+    if (params.sortBy) httpParams = httpParams.set('sortBy', params.sortBy);
+    if (params.sortOrder) httpParams = httpParams.set('sortOrder', params.sortOrder);
     if (params.merchant) httpParams = httpParams.set('merchant', params.merchant);
     if (params.distributor) httpParams = httpParams.set('distributor', params.distributor);
     if (params.isReturn !== undefined) httpParams = httpParams.set('isReturn', String(params.isReturn));
@@ -80,12 +96,9 @@ export class ShipmentService {
     return this.http.post<any>(`${this.baseUrl}/shipments/serviceability`, payload);
   }
 
-  validatePincodeLocation(payload: {
-    pincode: string;
-    state: string;
-    city: string;
-  }): Observable<any> {
-    return this.http.post<any>(`${this.baseUrl}/shipments/pincode/validate`, payload);
+  /** State and city suggestions for a delivery pincode. */
+  lookupPincode(pincode: string): Observable<{ data: PincodeLookup }> {
+    return this.http.get<{ data: PincodeLookup }>(`${this.baseUrl}/shipments/pincode/${pincode}`);
   }
 
   getStats(): Observable<any> {

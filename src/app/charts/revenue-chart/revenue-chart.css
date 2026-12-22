@@ -20,11 +20,18 @@
     color: #111827;
 }
 
+.card-header p {
+    margin: 4px 0 0;
+    font-size: 13px;
+    color: #64748b;
+}
+
 .card-header {
     margin-bottom: 20px;
 }
 
 .chart-wrapper {
+    position: relative;
     flex: 1;
     height: 350px;
     max-height: 50vh;
@@ -33,4 +40,13 @@
 
 @media (max-width: 900px){
     .chart-wrapper { height: 260px; }
+}
+
+.chart-message {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    color: #64748b;
 }

@@ -43,7 +43,7 @@ const CARD_CONFIG: StatCard[] = [
     bgColor:    '#ccfbf1',
   },
   {
-    title:      'Vexaro Core Cash Pool',
+    title:      'My Wallet Balance',
     value:      '—',
     symbol:     '',
     percentage: '',
@@ -91,7 +91,7 @@ export class SuperAdminDashboardPage implements OnInit {
         // Card 1 — Active Distributors
         this.cards[1].value = stats.activeDistributors.toLocaleString('en-IN');
 
-        // Card 2 - Cash Pool
+        // Card 2 - Super admin wallet balance
         this.cards[2].value = stats.cashPool !== null
           ? `Rs ${stats.cashPool.toLocaleString('en-IN')}`
           : 'Unavailable';

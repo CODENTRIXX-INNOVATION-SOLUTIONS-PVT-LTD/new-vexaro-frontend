@@ -2,6 +2,7 @@ import { Component, inject, OnInit, ChangeDetectorRef } from '@angular/core';
 import { StatsCards } from '../../../components/stats-cards/stats-cards';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { FinanceService } from '../../../services/finance.service';
 
 @Component({
@@ -14,6 +15,7 @@ import { FinanceService } from '../../../services/finance.service';
 export class AdminPayment implements OnInit {
   private financeService = inject(FinanceService);
   private cdr = inject(ChangeDetectorRef);
+  private route = inject(ActivatedRoute);
 
   activeTab = 'adminwallet';
   isLoading = false;
@@ -77,7 +79,11 @@ export class AdminPayment implements OnInit {
   // ── Commission ────────────────────────────────────────────────────────────
   commissionData: any[] = [];
 
-  ngOnInit() { this.loadAll(); }
+  ngOnInit() {
+    this.loadAll();
+    // Lets other pages link straight to the transactions list.
+    if (this.route.snapshot.queryParamMap.get('tab') === 'transactions') this.changeTab('transactions');
+  }
 
   changeTab(tab: string) {
     this.activeTab = tab;

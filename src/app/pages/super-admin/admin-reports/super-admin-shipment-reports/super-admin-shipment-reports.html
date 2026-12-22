@@ -1,129 +1,59 @@
-<app-stats-cards [cards]="shipmentCards"></app-stats-cards>
-<div class="filter-card">
+@if (error()) {
+  <p class="alert" role="alert">{{ error() }}</p>
+}
 
-    <select>
-        <option>Today</option>
-        <option>Last 7 Days</option>
-        <option>Last 30 Days</option>
-    </select>
+@if (!error()) {
+  <app-stats-cards [cards]="cards()" [isLoading]="loading()"></app-stats-cards>
 
-    <select>
-        <option>All Status</option>
-        <option>Delivered</option>
-        <option>Pending</option>
-        <option>Failed</option>
-    </select>
-
-    <button class="btn-primary">
-        Apply Filters
-    </button>
-
-</div>
-<div class="analytics-grid">
-
-    <div class="analytics-card">
-        <h4>Delivery Success Rate</h4>
-        <h2>{{ shipmentAnalytics.deliverySuccessRate }}%</h2>
-    </div>
-
-    <div class="analytics-card">
-        <h4>Average Delivery Time</h4>
-        <h2>{{ shipmentAnalytics.averageDeliveryTime }} Days</h2>
-    </div>
-
-    <div class="analytics-card">
-        <h4>Delayed Shipments</h4>
-        <h2>{{ shipmentAnalytics.delayedShipments }}</h2>
-    </div>
-
-</div>
-<div class="charts-grid">
-
+  <div class="charts-grid">
     <div class="chart-card">
-
-        <div class="card-header">
-            <h3>Shipment Trend</h3>
-        </div>
-
-        <div class="chart-wrapper">
-            <canvas id="shipmentTrendChart"></canvas>
-        </div>
-
+      <div class="card-header"><h3>Shipments Booked</h3></div>
+      <app-report-chart name="Shipments" [points]="trendPoints()" [loading]="loading()" />
     </div>
-
     <div class="chart-card">
-
-        <div class="card-header">
-            <h3>Status Distribution</h3>
-        </div>
-
-        <div class="chart-wrapper">
-            <canvas id="shipmentStatusChart"></canvas>
-        </div>
-
+      <div class="card-header"><h3>Shipments by Status</h3></div>
+      <app-report-chart name="Shipments" [points]="statusPoints()" [loading]="loading()" [horizontal]="true" />
     </div>
+  </div>
 
-</div>
-<div class="table-card">
-
-    <div class="card-header">
-        <h3>Top Merchants By Shipments</h3>
-    </div>
-
+  <div class="table-card">
+    <div class="card-header"><h3>Top Merchants by Shipments</h3></div>
     <table>
-
-        <tr>
-            <th>Merchant</th>
-            <th>Shipments</th>
-            <th>Delivered</th>
-        </tr>
-
-        @for (merchant of topMerchantsByShipments; track merchant.merchantName) {
-        <tr>
-            <td>{{ merchant.merchantName }}</td>
-            <td>{{ merchant.totalShipments }}</td>
-            <td>{{ merchant.delivered }}</td>
-        </tr>
+      <thead>
+        <tr><th>Merchant</th><th class="number">Shipments</th><th class="number">Delivered</th></tr>
+      </thead>
+      <tbody>
+        @for (merchant of report()?.topMerchants; track merchant.id) {
+          <tr>
+            <td>{{ merchant.name }}</td>
+            <td class="number">{{ merchant.shipments }}</td>
+            <td class="number">{{ merchant.delivered }}</td>
+          </tr>
+        } @empty {
+          <tr><td colspan="3" class="empty">{{ loading() ? 'Loading…' : 'No shipments in this period' }}</td></tr>
         }
-        @if (topMerchantsByShipments.length === 0) {
-        <tr>
-            <td colspan="3" style="text-align: center; padding: 20px; color: #666;">No data available</td>
-        </tr>
-        }
-
+      </tbody>
     </table>
+  </div>
 
-</div>
-
-<div class="table-card">
-
-    <div class="card-header">
-        <h3>Recent Shipments</h3>
-    </div>
-
+  <div class="table-card">
+    <div class="card-header"><h3>Recent Shipments</h3></div>
     <table>
-
-        <tr>
-            <th>Tracking ID</th>
-            <th>Merchant</th>
-            <th>Status</th>
-            <th>Date</th>
-        </tr>
-
-        @for (shipment of recentShipments; track shipment.trackingId) {
-        <tr>
-            <td>{{ shipment.trackingId }}</td>
+      <thead>
+        <tr><th>AWB</th><th>Merchant</th><th>Status</th><th>Booked On</th></tr>
+      </thead>
+      <tbody>
+        @for (shipment of report()?.recentShipments; track shipment.id) {
+          <tr>
+            <td>{{ shipment.awb }}</td>
             <td>{{ shipment.merchant }}</td>
-            <td><span class="badge {{ getStatusClass(shipment.status) }}">{{ shipment.status }}</span></td>
-            <td>{{ shipment.date }}</td>
-        </tr>
+            <td><span class="badge" [class]="badgeClass(shipment.status)">{{ formatCode(shipment.status) }}</span></td>
+            <td>{{ shipment.createdAt | date: 'dd MMM yyyy, hh:mm a' }}</td>
+          </tr>
+        } @empty {
+          <tr><td colspan="4" class="empty">{{ loading() ? 'Loading…' : 'No shipments in this period' }}</td></tr>
         }
-        @if (recentShipments.length === 0) {
-        <tr>
-            <td colspan="4" style="text-align: center; padding: 20px; color: #666;">No data available</td>
-        </tr>
-        }
-
+      </tbody>
     </table>
-
-</div>
+  </div>
+}
