@@ -457,11 +457,6 @@ export class CreateShipment implements OnInit {
                       ),
                       logo: "fas fa-truck-fast",
                       color: "#1e293b",
-                      carrierCost: rateEntry?.carrierCost || 0,
-                      distributorCost: rateEntry?.distributorCost || 0,
-                      merchantCost: rateEntry?.merchantCost || 0,
-                      vexaroProfit: rateEntry?.vexaroProfit || 0,
-                      distributorProfit: rateEntry?.distributorProfit || 0,
                     };
                   })
                   .filter(
@@ -553,7 +548,7 @@ export class CreateShipment implements OnInit {
         country: this.receiverCountry || "India",
       },
       carrierId: selected.id || undefined,
-      carrierCost: selected.carrierCost || undefined,
+      expectedCost: selected.rate || undefined,
       isCOD: this.isCOD,
       paymentMethod: this.isCOD ? "COD" : "PREPAID",
       codAmount: this.isCOD ? this.codAmount : 0,

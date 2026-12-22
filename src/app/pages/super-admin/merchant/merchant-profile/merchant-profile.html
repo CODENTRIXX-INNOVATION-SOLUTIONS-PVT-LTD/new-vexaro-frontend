@@ -133,6 +133,16 @@
                 </svg>
                 Shipments
             </button>
+
+            <button class="btn-outline" (click)="openWarehouseModal()">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"
+                    style="width: 1em; height: 1em; display: inline-block; vertical-align: middle;" class="svg-icon">
+                    <path d="M3 21V8l9-5 9 5v13"></path>
+                    <path d="M9 21v-6h6v6"></path>
+                </svg>
+                Warehouse Details
+            </button>
             @if (!isNotActivated()) {
             <button class="btn-status" [class.active-btn]="merchant.status !== 'Active'"
                 [class.inactive-btn]="merchant.status === 'Active'" (click)="toggleStatus()">
@@ -368,6 +378,7 @@
 
             </div>
 
+
             <!-- RIGHT SIDE -->
 
             <div class="right-section">
@@ -457,5 +468,110 @@
 
     <app-merchant-shipments *ngIf="activeTab === 'shipments'" [merchantId]="merchantId">
     </app-merchant-shipments>
+
+    <!-- WAREHOUSE DETAILS MODAL (Super Admin can edit address) -->
+    @if (showWarehouseModal()) {
+    <div class="wh-modal-overlay" (click)="closeWarehouseModal()">
+        <div class="wh-modal" (click)="$event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="whModalTitle">
+
+            <div class="wh-modal-header">
+                <h3 id="whModalTitle">Warehouse Details</h3>
+                <button type="button" class="wh-modal-close" aria-label="Close" (click)="closeWarehouseModal()" [disabled]="isSavingWarehouse()">&times;</button>
+            </div>
+
+            <div class="wh-modal-body">
+                @if (warehouseMessage()) {
+                    <div class="wh-alert" [class.wh-alert-error]="warehouseMessageType() === 'error'"
+                        [class.wh-alert-warning]="warehouseMessageType() === 'warning'">
+                        {{ warehouseMessage() }}
+                    </div>
+                }
+
+                @if (isLoadingWarehouses()) {
+                    <p class="wh-muted">Loading warehouses…</p>
+                } @else if (warehouses().length === 0) {
+                    <p class="wh-muted">This merchant has no active warehouse.</p>
+                } @else {
+                    @for (wh of warehouses(); track wh._id || wh.id) {
+                        <div class="wh-item">
+                            <div class="wh-item-head">
+                                <div>
+                                    <div class="wh-name">{{ wh.name || wh.warehouseId }}</div>
+                                    <span class="wh-status" [class.wh-status-off]="!wh.isActive">{{ wh.isActive ? 'Active' : 'Inactive' }}</span>
+                                </div>
+                                @if (editingWarehouseId() !== (wh._id || wh.id)) {
+                                    <button type="button" class="wh-btn wh-btn-primary" (click)="startWarehouseEdit(wh)" [disabled]="!!editingWarehouseId()">Edit Address</button>
+                                }
+                            </div>
+
+                            @if (editingWarehouseId() === (wh._id || wh.id)) {
+                                <div class="form-grid">
+                                    <div class="form-group full-width">
+                                        <label>Address Line</label>
+                                        <textarea rows="2" [(ngModel)]="warehouseForm.addressLine" name="whAddressLine" maxlength="200"></textarea>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>State</label>
+                                        <select [(ngModel)]="warehouseForm.state" name="whState" (ngModelChange)="onWarehouseStateChange($event)">
+                                            <option value="" disabled>Select state</option>
+                                            @if (warehouseForm.state && !isKnownState(warehouseForm.state)) {
+                                                <option [value]="warehouseForm.state">{{ warehouseForm.state }}</option>
+                                            }
+                                            @for (s of stateOptions; track s.name) {
+                                                <option [value]="s.name">{{ s.name }}</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>City</label>
+                                        <input type="text" [(ngModel)]="warehouseForm.city" name="whCity" list="whCityOptions" maxlength="50">
+                                        <datalist id="whCityOptions">
+                                            @for (c of warehouseCityOptions; track c) {
+                                                <option [value]="c"></option>
+                                            }
+                                        </datalist>
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Pincode</label>
+                                        <input type="text" [(ngModel)]="warehouseForm.pincode" name="whPincode" maxlength="6" inputmode="numeric">
+                                    </div>
+                                    <div class="form-group">
+                                        <label>Country</label>
+                                        <input type="text" [value]="warehouseForm.country" readonly>
+                                    </div>
+                                </div>
+                                <p class="wh-muted">Saving re-registers this warehouse with Velocity and gives it a new Velocity ID.</p>
+                                <div class="wh-actions">
+                                    <button type="button" class="btn-outline wh-btn" (click)="cancelWarehouseEdit()" [disabled]="isSavingWarehouse()">Cancel</button>
+                                    <button type="button" class="wh-btn wh-btn-primary" (click)="saveWarehouseAddress(wh)" [disabled]="isSavingWarehouse()">
+                                        {{ isSavingWarehouse() ? 'Saving…' : 'Save Address' }}
+                                    </button>
+                                </div>
+                            } @else {
+                                <div class="wh-detail-grid">
+                                    <div><span>Warehouse ID</span><p>{{ wh.warehouseId || '—' }}</p></div>
+                                    <div><span>Warehouse Name</span><p>{{ wh.name || '—' }}</p></div>
+                                    <div><span>Contact Person</span><p>{{ wh.contactPerson || '—' }}</p></div>
+                                    <div><span>Phone</span><p>{{ wh.phone || '—' }}</p></div>
+                                    <div><span>Email</span><p>{{ wh.email || '—' }}</p></div>
+                                    <div><span>GST Number</span><p>{{ wh.gstNo || '—' }}</p></div>
+                                    <div class="wh-detail-full"><span>Address</span><p>{{ wh.address || '—' }}</p></div>
+                                    <div><span>City</span><p>{{ wh.city || '—' }}</p></div>
+                                    <div><span>State</span><p>{{ wh.state || '—' }}</p></div>
+                                    <div><span>Pincode</span><p>{{ wh.pincode || '—' }}</p></div>
+                                    <div><span>Country</span><p>{{ wh.country || '—' }}</p></div>
+                                    <div><span>Velocity Warehouse ID</span><p>{{ wh.velocityWarehouseId || 'Not synced' }}</p></div>
+                                    <div><span>Velocity Synced At</span><p>{{ wh.velocitySyncedAt ? (wh.velocitySyncedAt | date:'dd MMM yyyy, hh:mm a') : '—' }}</p></div>
+                                    <div><span>Created</span><p>{{ wh.createdAt ? (wh.createdAt | date:'dd MMM yyyy, hh:mm a') : '—' }}</p></div>
+                                    <div><span>Last Updated</span><p>{{ wh.updatedAt ? (wh.updatedAt | date:'dd MMM yyyy, hh:mm a') : '—' }}</p></div>
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+    }
     }<!-- end @else (loaded) -->
 </div>

@@ -4,8 +4,9 @@ import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 
 import { MerchantShipments } from '../merchant-shipments/merchant-shipments';
-import { MerchantService, MerchantUser } from '../../../../services/merchant.service';
+import { MerchantService, MerchantUser, MerchantWarehouse } from '../../../../services/merchant.service';
 import { UserService } from '../../../../services/user.service';
+import { INDIA_STATE_OPTIONS } from '../../../merchant/create-shipment/india-location-options';
 
 // The shape the HTML template binds to — kept identical to avoid touching the
 // template. Fields not present in the DB are filled with '—' (an em dash) so
@@ -122,8 +123,122 @@ export class MerchantProfile implements OnInit {
     this.loadMerchant();
   }
 
-  loadMerchant(): void {
-    this.isLoading.set(true);
+  // ── Warehouse address editing (Super Admin) ──────────────────────────────
+  readonly stateOptions = INDIA_STATE_OPTIONS;
+  warehouses = signal<MerchantWarehouse[]>([]);
+  isLoadingWarehouses = signal(false);
+  isSavingWarehouse = signal(false);
+  editingWarehouseId = signal<string | null>(null);
+  warehouseMessage = signal('');
+  warehouseMessageType = signal<'success' | 'warning' | 'error'>('success');
+  warehouseCityOptions: string[] = [];
+  warehouseForm = { addressLine: '', city: '', state: '', pincode: '', country: 'India' };
+
+  showWarehouseModal = signal(false);
+
+  openWarehouseModal(): void {
+    this.warehouseMessage.set('');
+    this.editingWarehouseId.set(null);
+    this.showWarehouseModal.set(true);
+    this.loadWarehouses();
+  }
+
+  closeWarehouseModal(): void {
+    if (this.isSavingWarehouse()) return;
+    this.showWarehouseModal.set(false);
+    this.editingWarehouseId.set(null);
+    this.warehouseMessage.set('');
+  }
+
+  loadWarehouses(): void {
+    this.isLoadingWarehouses.set(true);
+    this.merchantService.adminListMerchantWarehouses(this.merchantId).subscribe({
+      next: (res) => {
+        this.warehouses.set(res.data?.warehouses || []);
+        this.isLoadingWarehouses.set(false);
+      },
+      error: (err) => {
+        this.isLoadingWarehouses.set(false);
+        this.setWarehouseMessage(err?.error?.message || 'Failed to load warehouses.', 'error');
+      },
+    });
+  }
+
+  isKnownState(state: string): boolean {
+    return this.stateOptions.some((s) => s.name === state);
+  }
+
+  onWarehouseStateChange(state: string): void {
+    this.warehouseCityOptions = this.stateOptions.find((s) => s.name === state)?.cities ?? [];
+  }
+
+  startWarehouseEdit(wh: MerchantWarehouse): void {
+    this.warehouseMessage.set('');
+    this.warehouseForm = {
+      addressLine: wh.address || '',
+      city: wh.city || '',
+      state: wh.state || '',
+      pincode: wh.pincode || '',
+      country: wh.country || 'India',
+    };
+    this.onWarehouseStateChange(this.warehouseForm.state);
+    this.editingWarehouseId.set(wh._id || wh.id || null);
+  }
+
+  cancelWarehouseEdit(): void {
+    this.editingWarehouseId.set(null);
+  }
+
+  saveWarehouseAddress(wh: MerchantWarehouse): void {
+    const warehouseId = wh._id || wh.id;
+    if (!warehouseId) return;
+
+    const payload = {
+      addressLine: this.warehouseForm.addressLine.trim(),
+      city: this.warehouseForm.city.trim(),
+      state: this.warehouseForm.state.trim(),
+      pincode: this.warehouseForm.pincode.trim(),
+      country: this.warehouseForm.country || 'India',
+    };
+
+    if (!payload.addressLine || !payload.city || !payload.state) {
+      this.setWarehouseMessage('Address line, city and state are required.', 'error');
+      return;
+    }
+    if (!/^\d{6}$/.test(payload.pincode)) {
+      this.setWarehouseMessage('Pincode must be exactly 6 digits.', 'error');
+      return;
+    }
+
+    this.isSavingWarehouse.set(true);
+    this.merchantService.adminUpdateMerchantWarehouseAddress(this.merchantId, warehouseId, payload).subscribe({
+      next: (res) => {
+        this.isSavingWarehouse.set(false);
+        this.editingWarehouseId.set(null);
+        const sync = res?.data?.velocitySync;
+        const failedSync = sync?.attempted && !sync?.synced;
+        this.setWarehouseMessage(
+          res?.message || 'Warehouse address updated successfully',
+          failedSync ? 'warning' : 'success',
+        );
+        this.loadWarehouses();
+        this.loadMerchant(true);
+      },
+      error: (err) => {
+        this.isSavingWarehouse.set(false);
+        this.setWarehouseMessage(err?.error?.message || 'Failed to update warehouse address.', 'error');
+      },
+    });
+  }
+
+  private setWarehouseMessage(message: string, type: 'success' | 'warning' | 'error'): void {
+    this.warehouseMessage.set(message);
+    this.warehouseMessageType.set(type);
+  }
+
+  /** silent = refresh data without swapping the page for the loading spinner */
+  loadMerchant(silent = false): void {
+    if (!silent) this.isLoading.set(true);
     this.errorMessage.set('');
 
     this.merchantService.getMerchantById(this.merchantId).subscribe({

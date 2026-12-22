@@ -155,6 +155,13 @@ export const routes: Routes = [
           ),
       },
       {
+        path: "profit-margin",
+        loadComponent: () =>
+          import("./pages/super-admin/profit-margin/profit-margin").then(
+            (m) => m.ProfitMargin,
+          ),
+      },
+      {
         path: "reports",
         loadComponent: () =>
           import("./pages/super-admin/admin-reports/admin-reports").then(

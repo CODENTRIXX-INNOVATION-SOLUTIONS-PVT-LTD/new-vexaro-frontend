@@ -836,6 +836,9 @@
                     @if (canCancelShipment(selectedShipment())) {
                         <button class="danger-btn" style="background-color: #dc2626; color: white; border: none; padding: 0.5rem 1rem; border-radius: 0.375rem; cursor: pointer; font-weight: 500; margin-right: auto;" [disabled]="isShipmentActionLoading()" (click)="cancelShipment(selectedShipment().id)">Cancel Shipment</button>
                     }
+                    @if (selectedShipment()?.labelUrl) {
+                        <button class="primary-btn" type="button" (click)="downloadLabel(selectedShipment())">Download Label</button>
+                    }
                     @if (!selectedShipment()?.isReturn) {
                         <button class="primary-btn" type="button" [disabled]="isShipmentActionLoading()" (click)="downloadCustomerBill(selectedShipment())">Download Customer Bill</button>
                     }
